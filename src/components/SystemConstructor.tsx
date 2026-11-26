@@ -1,27 +1,25 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
-  RiToolsLine,
   RiCarLine,
   RiScissorsLine,
   RiMegaphoneLine,
   RiDropLine,
   RiCheckLine,
   RiAddLine,
-  RiDeleteBinLine,
-  RiInputField,
-  RiListCheck2,
-  RiCalendarEventLine,
-  RiHashtag,
-  RiRestartLine
+  RiDeleteBinLine
 } from 'react-icons/ri';
 import './SystemConstructor.css';
+import StageEditor from './StageEditor';
+import { useAuth } from '../context/AuthContext';
+import {
+  type IndustryKey, type StageDef, defaultStagesFor, getStoredIndustry
+} from '../utils/kanbanStages';
 
 interface IndustryTemplate {
-  id: string;
+  id: IndustryKey; // same keys the Kanban board and the API use
   name: string;
   description: string;
-  icon: any;
-  stages: string[];
+  icon: React.ComponentType<{ size?: number }>;
   sampleCustomFields: string[];
 }
 
@@ -35,35 +33,31 @@ interface CustomField {
 
 const INDUSTRIES: IndustryTemplate[] = [
   {
-    id: 'car_dealership',
+    id: 'avtosalon',
     name: 'Avtosalon va Servis',
     description: 'Avtomobillarni tanlash, test-drayv, kredit/lizing shartnomasi va kafolatli servis.',
     icon: RiCarLine,
-    stages: ['Yangi lid', 'Test-drayv belgilandi', 'Kredit/Lizing tasdiqlash', 'Shartnoma & Sug\'urta', 'Mashina topshirildi'],
     sampleCustomFields: ['Mashina modeli', 'Ishlab chiqarilgan yili', 'VIN kod', 'Kuzov rangi']
   },
   {
-    id: 'beauty_salon',
+    id: 'beauty',
     name: 'Go\'zallik saloni va SPA',
     description: 'Masterlar bo\'yicha bron, xizmat ko\'rsatish, kosmetika sotuvi va mijozga qayta eslatma.',
     icon: RiScissorsLine,
-    stages: ['Yozilish so\'rovi', 'Masterga biriktirildi', 'Xizmat jarayonida', 'To\'lov va Kassa', 'Qayta taklif (15 kundan so\'ng)'],
     sampleCustomFields: ['Usta tanlovi', 'Soch/Teri turi', 'Oxirgi tashrif sanasi']
   },
   {
-    id: 'marketing_agency',
+    id: 'agency',
     name: 'Reklama va Marketing agentligi',
     description: 'B2B mijozlar, brifing, tijorat taklifi, mediaplan va loyiha topshirish bosqichlari.',
     icon: RiMegaphoneLine,
-    stages: ['Birlamchi brif', 'Tijorat taklifi (KP)', 'Shartnoma va Preyskurant', 'Ishga tushirish (Target/SMM)', 'Hisobot va Yopilish'],
     sampleCustomFields: ['Oylik reklama byudjeti', 'Soha yo\'nalishi', 'Maqsadli auditoriya']
   },
   {
-    id: 'plumbing_store',
+    id: 'plumbing',
     name: 'Santexnika va Qurilish do\'koni',
     description: 'Chakana va ulgurji savdo, smeta hisoblash, ombordan yetkazib berish va o\'rnatish.',
     icon: RiDropLine,
-    stages: ['So\'rov keldi', 'Smeta hisoblandi', 'Ombordan zaxiralash', 'Yetkazib berish (Dostavka)', 'O\'rnatish & To\'lov'],
     sampleCustomFields: ['Yetkazib berish manzili', 'Santexnik mutaxassis kerakmi', 'Ulgurji chegirma foizi']
   }
 ];
@@ -76,9 +70,9 @@ const INITIAL_CUSTOM_FIELDS: CustomField[] = [
 ];
 
 export default function SystemConstructor() {
-  const [selectedIndustry, setSelectedIndustry] = useState<string>(() => {
-    return localStorage.getItem('odim_selected_industry') || 'car_dealership';
-  });
+  const { currentUser, isAdmin } = useAuth();
+  const [selectedIndustry, setSelectedIndustry] = useState<IndustryKey>(() => getStoredIndustry());
+  const [activeStages, setActiveStages] = useState<StageDef[]>(() => defaultStagesFor(getStoredIndustry()));
   const [customFields, setCustomFields] = useState<CustomField[]>(INITIAL_CUSTOM_FIELDS);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
@@ -88,7 +82,7 @@ export default function SystemConstructor() {
   const [fieldTarget, setFieldTarget] = useState<'deal' | 'client'>('deal');
   const [fieldRequired, setFieldRequired] = useState(false);
 
-  const handleSelectIndustry = (id: string) => {
+  const handleSelectIndustry = (id: IndustryKey) => {
     setSelectedIndustry(id);
     localStorage.setItem('odim_selected_industry', id);
     const ind = INDUSTRIES.find(i => i.id === id);
@@ -165,8 +159,8 @@ export default function SystemConstructor() {
                 <div className="ic-stages-box">
                   <span className="ic-stages-label">Voronka bosqichlari:</span>
                   <div className="ic-stages-pills">
-                    {ind.stages.map((stage, idx) => (
-                      <span key={idx} className="ic-pill">{idx + 1}. {stage}</span>
+                    {(isSelected ? activeStages : defaultStagesFor(ind.id)).map((stage, idx) => (
+                      <span key={stage.id} className="ic-pill">{idx + 1}. {stage.title}</span>
                     ))}
                   </div>
                 </div>
@@ -187,9 +181,22 @@ export default function SystemConstructor() {
         </div>
       </div>
 
+      {/* KANBAN STAGES */}
+      <div className="const-section">
+        <h3 className="section-title">2. Kanban bosqichlari</h3>
+        <p className="section-desc">Bitimlar sahifasidagi ustunlarni qo'shing, nomini va rangini o'zgartiring, tartibini almashtiring. Sotuv bosqichiga o'tgan bitim "Sotildi" deb belgilanadi.</p>
+        <StageEditor
+          industry={selectedIndustry}
+          industryName={INDUSTRIES.find(i => i.id === selectedIndustry)?.name || 'Soha'}
+          actorId={currentUser?.id || ''}
+          canEdit={isAdmin}
+          onStagesChange={setActiveStages}
+        />
+      </div>
+
       {/* CUSTOM FIELDS CONSTRUCTOR */}
       <div className="const-section">
-        <h3 className="section-title">2. Maxsus maydonlar konstruktori (Custom Fields Builder)</h3>
+        <h3 className="section-title">3. Maxsus maydonlar konstruktori (Custom Fields Builder)</h3>
         <p className="section-desc">Mijoz kartochkasi yoki Bitim oynasida ko'rinadigan maxsus qo'shimcha maydonlarni sozlang</p>
 
         <div className="fields-builder-grid">
@@ -229,7 +236,7 @@ export default function SystemConstructor() {
 
             <div className="fcc-field">
               <label>Ma'lumot turi (Field Type)</label>
-              <select value={fieldType} onChange={(e) => setFieldType(e.target.value as any)}>
+              <select value={fieldType} onChange={(e) => setFieldType(e.target.value as CustomField['type'])}>
                 <option value="text">Matn (Text)</option>
                 <option value="number">Raqam (Number / Summa)</option>
                 <option value="select">Tanlov ro'yxati (Dropdown)</option>

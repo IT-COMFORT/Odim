@@ -404,3 +404,24 @@ export const getAvatarByInitial = (name?: string): string => {
   const index = charCode % AVATAR_PRESETS.length;
   return AVATAR_PRESETS[index].renderSvg();
 };
+
+// ==================== INITIALS AVATAR (color only) ====================
+const INITIALS_MARK = 'odim-initials';
+
+/** Round avatar with the person's initials on one of AVATAR_BG_COLORS, as an SVG data URL. */
+export const renderInitialsAvatar = (initials: string, bgHex: string): string => {
+  const color = AVATAR_BG_COLORS.find(c => c.hex === bgHex) || AVATAR_BG_COLORS[0];
+  const text = (initials || '?').slice(0, 2).toUpperCase().replace(/[<>&"']/g, '');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" data-${INITIALS_MARK}="${color.hex}">`
+    + `<rect width="100" height="100" fill="${color.hex}"/>`
+    + `<text x="50" y="50" dy=".35em" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" `
+    + `font-size="38" font-weight="600" fill="${color.text}">${text}</text></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+};
+
+/** Returns the background hex if `avatar` was made by renderInitialsAvatar, else null. */
+export const getInitialsAvatarBg = (avatar?: string | null): string | null => {
+  if (!avatar || !avatar.startsWith('data:image/svg+xml')) return null;
+  const m = new RegExp(`data-${INITIALS_MARK}="(#[0-9a-fA-F]{6})"`).exec(decodeURIComponent(avatar));
+  return m ? m[1] : null;
+};

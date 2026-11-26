@@ -1,37 +1,43 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { TbMenu2, TbSearch, TbBell, TbChevronDown, TbSparkles, TbX } from 'react-icons/tb';
 import {
-  RiSunLine,
-  RiMoonLine,
-  RiShieldStarLine,
-  RiShieldUserLine,
-  RiBriefcaseLine,
-  RiToolsLine,
-  RiShieldLine,
-  RiLogoutBoxRLine,
-  RiUser3Line,
-  RiMoneyDollarCircleLine
-} from 'react-icons/ri';
+  PanelLeftOpen,
+  Search,
+  ChevronDown,
+  Sparkles,
+  X,
+  Check,
+  SunMedium,
+  MoonStar,
+  Crown,
+  ShieldCheck,
+  Briefcase,
+  Wrench,
+  Shield,
+  LogOut,
+  CircleUserRound,
+  Wallet,
+} from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
+import NotificationBell from './NotificationBell';
 import './TopBar.css';
 
 const getRoleIcon = (roleId?: string, size = 13) => {
   switch (roleId) {
     case 'super_admin':
-      return <RiShieldStarLine size={size} />;
+      return <Crown size={size} strokeWidth={2} />;
     case 'admin':
-      return <RiShieldUserLine size={size} />;
+      return <ShieldCheck size={size} strokeWidth={2} />;
     case 'manager':
-      return <RiBriefcaseLine size={size} />;
+      return <Briefcase size={size} strokeWidth={2} />;
     case 'specialist':
-      return <RiToolsLine size={size} />;
+      return <Wrench size={size} strokeWidth={2} />;
     case 'cashier':
     case 'kassir':
-      return <RiMoneyDollarCircleLine size={size} />;
+      return <Wallet size={size} strokeWidth={2} />;
     default:
-      return <RiShieldLine size={size} />;
+      return <Shield size={size} strokeWidth={2} />;
   }
 };
 
@@ -75,7 +81,7 @@ export default function TopBar({ title, breadcrumb, onMenuClick }: TopBarProps) 
           onClick={onMenuClick}
           aria-label="Menyuni ochish"
         >
-          <TbMenu2 size={20} />
+          <PanelLeftOpen size={20} strokeWidth={1.9} />
         </button>
 
         <div className="topbar-title-group">
@@ -90,7 +96,7 @@ export default function TopBar({ title, breadcrumb, onMenuClick }: TopBarProps) 
       <div className="topbar-right-panel">
         {/* Global qidiruv shakli */}
         <form className="topbar-search-form" onSubmit={handleSearchSubmit}>
-          <TbSearch size={18} className="search-form-icon" />
+          <Search size={17} strokeWidth={2} className="search-form-icon" />
           <input
             type="text"
             className="search-form-input"
@@ -106,11 +112,11 @@ export default function TopBar({ title, breadcrumb, onMenuClick }: TopBarProps) 
               onClick={() => setSearchValue('')}
               aria-label="Qidiruvni tozalash"
             >
-              <TbX size={14} />
+              <X size={13} strokeWidth={2.2} />
             </button>
           )}
           <button type="submit" className="search-submit-action-btn">
-            <TbSearch size={14} />
+            <Search size={13} strokeWidth={2.2} />
             <span>Izlash</span>
           </button>
         </form>
@@ -118,15 +124,7 @@ export default function TopBar({ title, breadcrumb, onMenuClick }: TopBarProps) 
         {/* Harakatlar va tugmalar klasteri */}
         <div className="topbar-controls-cluster">
           {/* Bildirishnoma tugmasi */}
-          <button
-            type="button"
-            className="control-circle-btn"
-            aria-label="Bildirishnomalar"
-            title="Bildirishnomalar"
-          >
-            <TbBell size={19} />
-            <span className="notif-pulse-dot" />
-          </button>
+          <NotificationBell />
 
           {/* Bitta tugmali rejim almashtirgich */}
           <button
@@ -137,9 +135,9 @@ export default function TopBar({ title, breadcrumb, onMenuClick }: TopBarProps) 
             aria-label="Rejim almashtirish"
           >
             {theme === 'dark' ? (
-              <RiSunLine size={20} className="theme-sun-icon" />
+              <SunMedium size={19} strokeWidth={2} className="theme-sun-icon" />
             ) : (
-              <RiMoonLine size={19} className="theme-moon-icon" />
+              <MoonStar size={18} strokeWidth={1.9} className="theme-moon-icon" />
             )}
           </button>
 
@@ -170,7 +168,7 @@ export default function TopBar({ title, breadcrumb, onMenuClick }: TopBarProps) 
                   <span>{cleanText(currentRole?.badge || currentRole?.name || (isDiyor ? 'Super Admin' : 'Kassir'))}</span>
                 </span>
               </div>
-              <TbChevronDown size={14} className="user-dropdown-arrow" />
+              <ChevronDown size={14} strokeWidth={2.1} className="user-dropdown-arrow" />
             </div>
 
             {isRoleDropdownOpen && (
@@ -199,7 +197,7 @@ export default function TopBar({ title, breadcrumb, onMenuClick }: TopBarProps) 
                     setIsRoleDropdownOpen(false);
                   }}
                 >
-                  <RiUser3Line size={16} />
+                  <CircleUserRound size={16} strokeWidth={1.9} />
                   <span>Mening Profilim</span>
                 </button>
 
@@ -213,7 +211,7 @@ export default function TopBar({ title, breadcrumb, onMenuClick }: TopBarProps) 
                   }}
                   style={{ marginTop: '3px' }}
                 >
-                  <TbSparkles size={16} color="#0284c7" />
+                  <Sparkles size={16} strokeWidth={1.9} color="#0284c7" />
                   <span>Avatarni o'zgartirish</span>
                 </button>
 
@@ -238,7 +236,7 @@ export default function TopBar({ title, breadcrumb, onMenuClick }: TopBarProps) 
                           {getRoleIcon(r.id, 14)}
                           <span>{cleanText(r.badge || r.name)}</span>
                         </span>
-                        {currentRoleId === r.id && <span className="tpdm-check">✓</span>}
+                        {currentRoleId === r.id && <Check size={14} strokeWidth={2.2} className="tpdm-check" />}
                       </button>
                     ))}
                   </>
@@ -253,7 +251,7 @@ export default function TopBar({ title, breadcrumb, onMenuClick }: TopBarProps) 
                     setIsRoleDropdownOpen(false);
                   }}
                 >
-                  <RiLogoutBoxRLine size={15} />
+                  <LogOut size={15} strokeWidth={1.9} />
                   <span>Tizimdan chiqish</span>
                 </button>
               </div>

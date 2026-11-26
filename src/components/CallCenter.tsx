@@ -5,8 +5,6 @@ import {
   RiMicLine,
   RiMicOffLine,
   RiPauseCircleLine,
-  RiPlayCircleLine,
-  RiStopCircleLine,
   RiTimeLine,
   RiUser3Line,
   RiSearchLine,
@@ -15,16 +13,17 @@ import {
   RiCloseLine,
   RiCustomerService2Line,
   RiFileList3Line,
-  RiVolumeUpLine,
   RiSettings4Line,
   RiSmartphoneLine,
   RiCheckLine,
-  RiDeleteBinLine,
   RiEyeOffLine,
   RiTelegramLine,
   RiWhatsappLine,
   RiLinkM,
 } from 'react-icons/ri';
+import CallRecordingPlayer from './CallRecordingPlayer';
+import { api } from '../api';
+import { UZ_MONTHS } from '../utils/deadline';
 import './CallCenter.css';
 
 interface CallRecord {
@@ -33,6 +32,8 @@ interface CallRecord {
   phoneNumber: string;
   type: 'incoming' | 'outgoing' | 'missed';
   time: string;
+  /** ISO time of the call; older records only have the display string in `time`. */
+  createdAt?: string;
   duration: string;
   audioUrl?: string;
   hasTask: boolean;
@@ -41,6 +42,28 @@ interface CallRecord {
   company?: string;
   callerIdUsed?: string;
 }
+
+const sameNumber = (a: string, b: string) => a.replace(/\D/g, '').slice(-9) === b.replace(/\D/g, '').slice(-9);
+
+/** "Bugun, 14:20" / "Kecha, 09:05" / "12-noyabr, 16:40"; old records keep their saved text. */
+const formatCallWhen = (call: CallRecord, now = new Date()) => {
+  if (!call.createdAt) return call.time;
+  const d = new Date(call.createdAt);
+  if (Number.isNaN(d.getTime())) return call.time;
+  const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const day = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  if (day === today) return `Bugun, ${hm}`;
+  if (day === today - 86400000) return `Kecha, ${hm}`;
+  const year = d.getFullYear() !== now.getFullYear() ? ` ${d.getFullYear()}` : '';
+  return `${d.getDate()}-${UZ_MONTHS[d.getMonth()].toLowerCase()}${year}, ${hm}`;
+};
+
+const CALL_TYPE_LABEL: Record<CallRecord['type'], string> = {
+  incoming: 'Kiruvchi',
+  outgoing: 'Chiquvchi',
+  missed: 'Javobsiz',
+};
 
 interface CallerIdOption {
   id: string;
@@ -248,9 +271,6 @@ export default function CallCenter() {
   const [newCallerIdLabel, setNewCallerIdLabel] = useState('');
 
   // Audio Playback
-  const [isPlayingAudio, setIsPlayingAudio] = useState(false);
-  const [audioPlaybackProgress, setAudioPlaybackProgress] = useState(0);
-  const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
 
   // SIP / Twilio Settings
   const [sipSettings, setSipSettings] = useState<SipSettings>(() => {
@@ -350,10 +370,6 @@ export default function CallCenter() {
     setDialNumber((prev) => prev.slice(0, -1));
   };
 
-  const handleClearAll = () => {
-    setDialNumber('');
-  };
-
   // Helper to format clean phone digits
   const getCleanNumber = (targetNum?: string) => {
     const raw = (targetNum || dialNumber).trim();
@@ -397,6 +413,7 @@ export default function CallCenter() {
       phoneNumber: rawNum,
       type: 'outgoing',
       time: 'Hozirgina',
+      createdAt: new Date().toISOString(),
       duration: 'Telefon chaqiruvi',
       hasTask: false,
       company: company || (matchedContact ? matchedContact.company : 'Yakka tartibdagi mijoz'),
@@ -405,7 +422,7 @@ export default function CallCenter() {
 
     setCallHistory([newRecord, ...callHistory]);
     setSelectedClient(newRecord);
-    showToast(`📞 ${cleaned} raqamiga telefon/Phone Link orqali qo'ng'iroq yo'naltirildi`);
+    showToast(`${cleaned} raqamiga telefon/Phone Link orqali qo'ng'iroq yo'naltirildi`);
   };
 
   // 2. TELEGRAM INSTANT CALL (Direct, free, no registration required, personal number hidden!)
@@ -417,7 +434,7 @@ export default function CallCenter() {
     }
     const digitsOnly = cleaned.replace(/[^\d]/g, '');
     window.open(`https://t.me/+${digitsOnly}`, '_blank');
-    showToast(`✈️ ${cleaned} egasining Telegram profili ochildi (Bepul ovozli qo'ng'iroq)`);
+    showToast(`${cleaned} egasining Telegram profili ochildi (Bepul ovozli qo'ng'iroq)`);
   };
 
   // 3. WHATSAPP CALL (Direct messaging & call)
@@ -429,7 +446,7 @@ export default function CallCenter() {
     }
     const digitsOnly = cleaned.replace(/[^\d]/g, '');
     window.open(`https://wa.me/${digitsOnly}`, '_blank');
-    showToast(`🟢 ${cleaned} ning WhatsApp profili ochildi`);
+    showToast(`${cleaned} ning WhatsApp profili ochildi`);
   };
 
   // 4. ODIM WEBRTC LIVE ROOM (Zero registration, instant audio connection with client)
@@ -438,7 +455,7 @@ export default function CallCenter() {
     const callId = cleaned ? cleaned.replace(/[^\d]/g, '') : `room-${Date.now()}`;
     const url = `${window.location.origin}/call/${callId}`;
     window.open(url, '_blank');
-    showToast(`🎙️ Jonli audio xona ochildi. Havola: ${url}`);
+    showToast(`Jonli audio xona ochildi. Havola: ${url}`);
   };
 
   // 5. IN-APP MICROPHONE CALL SESSION
@@ -553,6 +570,24 @@ export default function CallCenter() {
   };
 
   // End active call
+  // Uploads the finished call recording so it survives a page reload, then attaches it to the call.
+  const saveRecording = async (recordId: string) => {
+    const chunks = recordedChunksRef.current;
+    recordedChunksRef.current = [];
+    if (chunks.length === 0) return;
+    const blob = new Blob(chunks, { type: 'audio/webm' });
+    let audioUrl: string;
+    try {
+      const file = new File([blob], `call-${recordId}.webm`, { type: 'audio/webm' });
+      audioUrl = (await api.uploadMedia(file)).url;
+    } catch (err) {
+      console.warn('Recording upload failed, keeping it for this session only:', err);
+      audioUrl = URL.createObjectURL(blob);
+    }
+    setCallHistory(prev => prev.map(c => (c.id === recordId ? { ...c, audioUrl } : c)));
+    setSelectedClient(prev => (prev && prev.id === recordId ? { ...prev, audioUrl } : prev));
+  };
+
   const handleEndCall = () => {
     if (ringbackRef.current) {
       ringbackRef.current.stop();
@@ -563,15 +598,16 @@ export default function CallCenter() {
       cancelAnimationFrame(visualizerAnimRef.current);
     }
 
-    let recordedAudioUrl: string | undefined = undefined;
+    const recordId = `c-${Date.now()}`;
+    const recorder = mediaRecorderRef.current;
 
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+    if (recorder && recorder.state !== 'inactive') {
+      // The last chunk arrives after stop(), so build the file in onstop.
+      recorder.onstop = () => {
+        void saveRecording(recordId);
+      };
       try {
-        mediaRecorderRef.current.stop();
-        if (recordedChunksRef.current.length > 0) {
-          const blob = new Blob(recordedChunksRef.current, { type: 'audio/webm' });
-          recordedAudioUrl = URL.createObjectURL(blob);
-        }
+        recorder.stop();
       } catch (recErr) {
         console.log("Stop recorder error:", recErr);
       }
@@ -589,15 +625,15 @@ export default function CallCenter() {
           : '0 daq 45 sek';
 
       const newRecord: CallRecord = {
-        id: `c-${Date.now()}`,
+        id: recordId,
         clientName: activeCall.name,
         phoneNumber: activeCall.number,
         type: 'outgoing',
         time: 'Hozirgina',
+        createdAt: new Date().toISOString(),
         duration: durationText,
         hasTask: false,
         company: activeCall.company,
-        audioUrl: recordedAudioUrl,
         callerIdUsed: activeCall.callerId,
       };
 
@@ -633,24 +669,6 @@ export default function CallCenter() {
     showToast(`Yangi chiquvchi raqam (${newId.number}) qo'shildi`);
   };
 
-  const togglePlayAudio = () => {
-    if (!audioPlayerRef.current) {
-      setIsPlayingAudio(!isPlayingAudio);
-      return;
-    }
-    if (isPlayingAudio) {
-      audioPlayerRef.current.pause();
-      setIsPlayingAudio(false);
-    } else {
-      audioPlayerRef.current
-        .play()
-        .then(() => setIsPlayingAudio(true))
-        .catch(() => {
-          setIsPlayingAudio(true);
-        });
-    }
-  };
-
   const filteredHistory = callHistory.filter((call) => {
     const matchesSearch =
       call.clientName.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -675,20 +693,14 @@ export default function CallCenter() {
       )}
 
       {/* Main Grid: 3 Panels */}
-      <div className="call-center-grid">
+      <div className="call-center-grid cc-shell">
         {/* PANEL 1: Dialpad & Direct Free Call Channels */}
         <div className="dialpad-card">
           <div className="panel-header">
-            <div className="panel-title-wrap">
-              <span className="panel-icon-wrap phone">
-                <RiPhoneFill size={18} />
-              </span>
-              <h3>Raqam terish</h3>
-            </div>
+            <span className="status-badge online" title="Aloqa tizimi faol">
+              <span className="status-dot"></span> Aloqada
+            </span>
             <div className="header-actions">
-              <span className="status-badge online" title="Aloqa tizimi faol">
-                <span className="status-dot"></span> Aloqada
-              </span>
               <button
                 className="telephony-settings-btn"
                 onClick={() => setShowSettingsModal(true)}
@@ -702,7 +714,7 @@ export default function CallCenter() {
           {/* CALLER ID SELECTOR ROW */}
           <div className="caller-id-bar">
             <div className="caller-id-header">
-              <span className="caller-id-title">Qaysi nomerdan (Caller ID):</span>
+              <span className="caller-id-title">Qaysi raqamdan</span>
               <button
                 className="add-caller-id-link"
                 onClick={() => setShowNewCallerIdModal(true)}
@@ -734,24 +746,19 @@ export default function CallCenter() {
           <div className="dial-display">
             <input
               type="tel"
-              placeholder="+998 __ ___ __ __ (Raqamni yozing)"
+              placeholder="+998 __ ___ __ __"
               value={dialNumber}
               onChange={(e) => setDialNumber(e.target.value)}
               className="dial-input"
             />
             {dialNumber && (
               <div className="dial-display-actions">
-                <button className="clear-all-btn" onClick={handleClearAll} title="Barchasini tozalash">
-                  <RiDeleteBinLine size={16} />
-                </button>
-                <button className="backspace-btn" onClick={handleBackspace} title="Bitta o'chirish">
+                <button className="backspace-btn" onClick={handleBackspace} title="Oxirgi raqamni o'chirish" aria-label="Oxirgi raqamni o'chirish">
                   <RiCloseLine size={18} />
                 </button>
               </div>
             )}
           </div>
-
-
 
           {/* KEYPAD WITH DTMF SOUNDS */}
           <div className="keypad-grid">
@@ -804,6 +811,19 @@ export default function CallCenter() {
               </span>
               <h3>Qo'ng'iroqlar jurnali</h3>
             </div>
+          </div>
+
+          <div className="search-bar-wrap">
+            <div className="search-bar-inner">
+              <RiSearchLine size={18} className="search-icon" />
+              <input
+                type="text"
+                placeholder="Ism yoki telefon raqami bo'yicha qidirish..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="cc-search-input"
+              />
+            </div>
             <div className="history-filters">
               {(['all', 'missed', 'incoming', 'outgoing'] as const).map((t) => (
                 <button
@@ -817,19 +837,6 @@ export default function CallCenter() {
                   {t === 'outgoing' && 'Chiquvchi'}
                 </button>
               ))}
-            </div>
-          </div>
-
-          <div className="search-bar-wrap">
-            <div className="search-bar-inner">
-              <RiSearchLine size={18} className="search-icon" />
-              <input
-                type="text"
-                placeholder="Ism yoki telefon raqami bo'yicha qidirish..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="cc-search-input"
-              />
             </div>
           </div>
 
@@ -851,7 +858,7 @@ export default function CallCenter() {
                   <div className="history-info">
                     <div className="history-top">
                       <span className="client-name">{call.clientName}</span>
-                      <span className="call-time">{call.time}</span>
+                      <span className="call-time">{formatCallWhen(call)}</span>
                     </div>
                     <div className="history-bottom">
                       <span className="client-phone">{call.phoneNumber}</span>
@@ -872,7 +879,7 @@ export default function CallCenter() {
                     )}
                     {call.hasTask && (
                       <span className="task-assigned-badge" title="Vazifa ochilgan">
-                        <RiCheckboxCircleLine size={14} /> Vazifada
+                        <RiCheckboxCircleLine size={14} /> <span>Vazifada</span>
                       </span>
                     )}
                     <button
@@ -898,6 +905,14 @@ export default function CallCenter() {
 
         {/* PANEL 3: Client Card Details */}
         <div className="client-card-panel">
+          <div className="panel-header">
+            <div className="panel-title-wrap">
+              <span className="panel-icon-wrap client">
+                <RiUser3Line size={18} />
+              </span>
+              <h3>Mijoz kartasi</h3>
+            </div>
+          </div>
           {selectedClient ? (
             <div className="client-detail-card">
               <div className="client-card-header">
@@ -918,7 +933,7 @@ export default function CallCenter() {
                   title="Qo'ng'iroq qilish"
                 >
                   <RiPhoneFill size={16} />
-                  <span>Qo'ng'iroq qilish</span>
+                  <span>Qo'ng'iroq</span>
                 </button>
                 <button
                   className="card-action-btn secondary telegram-btn"
@@ -932,52 +947,30 @@ export default function CallCenter() {
 
               <div className="client-sections">
                 <div className="detail-section">
-                  <div className="section-title">Aloqa yozuvlari (Ovozli yozuv)</div>
-                  <div className="audio-player-mock">
-                    <div className="audio-icon-wrap">
-                      <RiVolumeUpLine size={18} />
-                    </div>
-                    <div className="audio-info">
-                      <span className="audio-title">
-                        Suhbat audio yozuvi ({selectedClient.time})
-                      </span>
-                      <div
-                        className="audio-progress-bar"
-                        onClick={(e) => {
-                          const rect = e.currentTarget.getBoundingClientRect();
-                          const percent = Math.min(Math.max((e.clientX - rect.left) / rect.width, 0), 1);
-                          setAudioPlaybackProgress(percent * 100);
-                        }}
-                      >
-                        <div
-                          className="audio-fill"
-                          style={{ width: `${audioPlaybackProgress > 0 ? audioPlaybackProgress : 45}%` }}
-                        ></div>
-                      </div>
-                    </div>
-                    <button
-                      className={`play-mini-btn ${isPlayingAudio ? 'playing' : ''}`}
-                      onClick={togglePlayAudio}
-                      title={isPlayingAudio ? "To'xtatish" : "Eshitish"}
-                    >
-                      {isPlayingAudio ? <RiStopCircleLine size={20} /> : <RiPlayCircleLine size={20} />}
-                    </button>
-                  </div>
-                  {selectedClient.audioUrl && (
-                    <audio
-                      ref={audioPlayerRef}
-                      src={selectedClient.audioUrl}
-                      onEnded={() => setIsPlayingAudio(false)}
-                      onTimeUpdate={() => {
-                        if (audioPlayerRef.current) {
-                          const p =
-                            (audioPlayerRef.current.currentTime / audioPlayerRef.current.duration) * 100;
-                          setAudioPlaybackProgress(p || 0);
-                        }
-                      }}
-                      style={{ display: 'none' }}
-                    />
-                  )}
+                  {(() => {
+                    const calls = callHistory.filter(c => sameNumber(c.phoneNumber, selectedClient.phoneNumber));
+                    return (
+                      <>
+                        <div className="section-title">
+                          Suhbat yozuvlari <span className="section-count">{calls.length}</span>
+                        </div>
+                        <ol className="crp-list">
+                          {calls.map(c => (
+                            <li key={`${c.id}-${c.audioUrl || ''}`}>
+                              <CallRecordingPlayer
+                                recordId={c.id}
+                                audioUrl={c.audioUrl}
+                                durationText={c.duration}
+                                when={formatCallWhen(c)}
+                                kind={CALL_TYPE_LABEL[c.type]}
+                                missed={c.type === 'missed'}
+                              />
+                            </li>
+                          ))}
+                        </ol>
+                      </>
+                    );
+                  })()}
                 </div>
 
                 <div className="detail-section">

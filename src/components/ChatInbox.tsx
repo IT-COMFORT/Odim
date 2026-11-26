@@ -25,6 +25,7 @@ import {
   RiImageLine
 } from 'react-icons/ri';
 import { io, Socket } from 'socket.io-client';
+import { playSendSound } from '../utils/soundEffects';
 import './ChatInbox.css';
 
 // ---------------- AUDIO WAVE VISUALIZER COMPONENT ----------------
@@ -409,7 +410,12 @@ export default function ChatInbox() {
     fileId?: string | null;
   }>({ x: 0, y: 0, visible: false, type: 'chat_gif', targetUrl: '' });
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
-  const [isSendingTest, setIsSendingTest] = useState(false);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(null), 3500);
+  };
 
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
@@ -572,45 +578,13 @@ export default function ChatInbox() {
 
   const handleSend = () => {
     if (!replyText.trim() || !activeChat) return;
+    playSendSound();
     const newMsg: Message = { id: Date.now(), text: replyText, time: new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}), isMe: true };
     setContacts(prev => prev.map(c => c.chatId === activeChatId ? { ...c, lastMessage: replyText, time: newMsg.time, messages: [...c.messages, newMsg] } : c));
     if (socket) socket.emit('SEND_REPLY', { chatId: activeChat.chatId, text: replyText });
     setReplyText('');
   };
 
-  const handleSendTestInstagramMessage = async () => {
-    setIsSendingTest(true);
-    try {
-      const socketUrl = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
-        ? 'http://localhost:3001'
-        : window.location.origin;
-
-      const randomMessages = [
-        "Assalomu alaykum! Profilingizdan ko'rdim, tovarlar narxi qancha? Yetkazib berish bormi?",
-        "Salom! Instagram Direct orqali yozyapman, yangi katalogingiz bormi?",
-        "Katalogingizni ko'rib chiqdim, qanday qilib buyurtma qilsam bo'ladi?",
-        "Assalomu alaykum, yangi chegirmalar haqida ma'lumot bera olasizmi?"
-      ];
-      const randomText = randomMessages[Math.floor(Math.random() * randomMessages.length)];
-      const randomNames = ["Nilufar (Instagram Direct)", "Jasur Karimov (Instagram)", "Ziyoda (Instagram Direct)", "Shaxzod (Instagram)"];
-      const randomName = randomNames[Math.floor(Math.random() * randomNames.length)];
-
-      await fetch(`${socketUrl}/api/social/simulate-test-message`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          source: 'instagram',
-          senderName: randomName,
-          text: randomText
-        })
-      });
-      setChannelFilter('instagram');
-    } catch (err) {
-      console.error("Test xabar yuborishda xato:", err);
-    } finally {
-      setIsSendingTest(false);
-    }
-  };
 
   const handleClearHistory = () => {
     if (!activeChat) return;
@@ -710,6 +684,12 @@ export default function ChatInbox() {
 
   return (
     <div className="inbox-page-wrapper">
+      {toastMsg && (
+        <div className="chat-floating-toast">
+          <RiCheckboxCircleLine size={18} />
+          <span>{toastMsg}</span>
+        </div>
+      )}
       {/* 1. TOP CHANNEL BAR (Telegram, Instagram, Facebook at top as requested) */}
       <div className="chat-top-channel-bar">
         <div className="top-channel-tabs">
@@ -750,15 +730,6 @@ export default function ChatInbox() {
         </div>
 
         <div className="top-channel-right">
-          <button
-            className="top-test-msg-btn"
-            disabled={isSendingTest}
-            onClick={handleSendTestInstagramMessage}
-            title="Instagram Direct orqali yangi test xabar simulyatsiya qilish"
-          >
-            <RiInstagramFill size={17} />
-            <span>{isSendingTest ? "Yuborilmoqda..." : "+ Test Instagram xabari"}</span>
-          </button>
           <button
             className={`top-profile-btn ${showCustomerCard ? 'active' : ''}`}
             onClick={() => setShowCustomerCard(!showCustomerCard)}
@@ -963,7 +934,7 @@ export default function ChatInbox() {
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   if (socket) socket.emit('SAVE_GIF', { gifUrl: msg.mediaUrl });
-                                  alert("GIF muvaffaqiyatli saqlandi!");
+                                  showToast("GIF muvaffaqiyatli saqlandi!");
                                 }}
                               >
                                 <RiDownloadLine size={13} style={{ marginRight: '4px' }} /> Saqlash
@@ -1000,7 +971,7 @@ export default function ChatInbox() {
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   if (socket) socket.emit('SAVE_STICKER', { stickerUrl: msg.mediaUrl, fileId: (msg as any).fileId });
-                                  alert("Stiker muvaffaqiyatli saqlandi!");
+                                  showToast("Stiker muvaffaqiyatli saqlandi!");
                                 }}
                               >
                                 <RiDownloadLine size={13} style={{ marginRight: '4px' }} /> Saqlash
@@ -1129,7 +1100,7 @@ export default function ChatInbox() {
                   </div>
                   <div className="composer-toolbar-row">
                     <div className="composer-left-tools">
-                      <button type="button" className="composer-circle-tool" title="Fayl biriktirish" onClick={() => alert("Fayl biriktirish")}>
+                      <button type="button" className="composer-circle-tool" title="Fayl biriktirish" onClick={() => showToast("Fayl biriktirish tez orada ishga tushadi")}>
                         <RiAttachment2 size={18} />
                       </button>
                       <button type="button" className="composer-circle-tool" title="Emotsiya qo'shish" onClick={() => setReplyText(prev => prev + ' 😊')}>
@@ -1146,10 +1117,10 @@ export default function ChatInbox() {
                       >
                         <span style={{ fontSize: '11px', fontWeight: 700 }}>GIF</span>
                       </button>
-                      <button type="button" className="composer-circle-tool" title="Rasm yuborish" onClick={() => alert("Rasm tanlang")}>
+                      <button type="button" className="composer-circle-tool" title="Rasm yuborish" onClick={() => showToast("Rasm yuklash tez orada ishga tushadi")}>
                         <RiImageLine size={18} />
                       </button>
-                      <button type="button" className="composer-circle-tool" title="Ovozli xabar" onClick={() => alert("Ovoz yozish")}>
+                      <button type="button" className="composer-circle-tool" title="Ovozli xabar" onClick={() => showToast("Ovozli xabar tez orada ishga tushadi")}>
                         <RiMicLine size={18} />
                       </button>
                       <button type="button" className="composer-send-pill-btn" onClick={handleSend} title="Yuborish">
@@ -1183,7 +1154,7 @@ export default function ChatInbox() {
                   <a href={tunnelUrl} target="_blank" rel="noopener noreferrer" className="tunnel-link">
                     {tunnelUrl}
                   </a>
-                  <button onClick={() => { navigator.clipboard.writeText(tunnelUrl); alert("Havola nusxalandi!"); }} className="tunnel-copy-btn">
+                  <button onClick={() => { navigator.clipboard.writeText(tunnelUrl); showToast("Havola nusxalandi!"); }} className="tunnel-copy-btn">
                     Nusxalash
                   </button>
                 </div>
@@ -1416,10 +1387,10 @@ export default function ChatInbox() {
                   if (socket) {
                     if (contextMenu.type === 'chat_gif') {
                       socket.emit('SAVE_GIF', { gifUrl: contextMenu.targetUrl });
-                      alert("GIF muvaffaqiyatli saqlandi!");
+                      showToast("GIF muvaffaqiyatli saqlandi!");
                     } else {
                       socket.emit('SAVE_STICKER', { stickerUrl: contextMenu.targetUrl, fileId: (contextMenu as any).fileId });
-                      alert("Stiker muvaffaqiyatli saqlandi!");
+                      showToast("Stiker muvaffaqiyatli saqlandi!");
                     }
                   }
                   setContextMenu(prev => ({ ...prev, visible: false }));

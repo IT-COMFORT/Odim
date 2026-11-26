@@ -235,6 +235,8 @@
 .doc-preview-wrapper {
   display: flex;
   justify-content: center;
+  /* Without this the sheet stretches to the wrapper's height and its content overflows past the bottom edge */
+  align-items: flex-start;
   overflow-y: auto;
   padding-bottom: 2rem;
 }
@@ -251,6 +253,12 @@
   flex-direction: column;
   gap: 1.5rem;
   color: #0f172a;
+  flex-shrink: 0;
+}
+
+/* Sheet sections must never be squeezed; the sheet grows instead */
+.a4-sheet > * {
+  flex-shrink: 0;
 }
 
 .sheet-header {

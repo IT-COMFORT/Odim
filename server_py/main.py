@@ -1,13 +1,20 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
+from pathlib import Path
+import mimetypes
 import json
 import uuid
-from datetime import datetime
+import re
+from datetime import datetime, timezone
 from contextlib import asynccontextmanager
 
 from .database import get_db_connection, init_db
+
+UPLOAD_DIR = Path(__file__).resolve().parent / "uploads"
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -111,9 +118,27 @@ class InternalMessageSend(BaseModel):
     text: Optional[str] = ""
     media_url: Optional[str] = ""
     media_type: Optional[str] = ""
+    reply_to_id: Optional[str] = ""
+    reply_to_sender: Optional[str] = ""
+    reply_to_text: Optional[str] = ""
+    reply_to_media_type: Optional[str] = ""
+    forwarded_from: Optional[str] = ""
 
 class MessageDeleteRequest(BaseModel):
     message_ids: List[str]
+
+class InternalMediaUpdateRequest(BaseModel):
+    message_id: str
+    media_url: str
+    media_type: str
+
+class InternalMessageEditRequest(BaseModel):
+    message_id: str
+    text: str
+
+class InternalMessagePinRequest(BaseModel):
+    message_id: str
+    is_pinned: bool
 
 class ClearHistoryRequest(BaseModel):
     user1_id: str
@@ -128,6 +153,17 @@ class KanbanSlaItem(BaseModel):
 
 class KanbanSlaUpdateRequest(BaseModel):
     sla_items: List[KanbanSlaItem]
+
+class KanbanStageItem(BaseModel):
+    id: str
+    title: str
+    color: str
+    is_won: bool = False
+
+class KanbanStagesSaveRequest(BaseModel):
+    industry: str
+    actor_id: str
+    stages: List[KanbanStageItem]
 
 class DealMoveRequest(BaseModel):
     deal_id: str
@@ -352,10 +388,21 @@ def register_user(req: RegisterRequest):
     new_id = f"st-{uuid.uuid4().hex[:8]}"
     role_title = role_record["title"] if role_record else "Super Admin"
 
+    now_db = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
     cursor.execute("""
         INSERT INTO staff (id, name, first_name, last_name, phone, email, role_id, role_title, status, is_online, password, assigned_deals, last_login_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', 1, ?, 0, CURRENT_TIMESTAMP)
-    """, (new_id, clean_name, (req.first_name or "").strip(), (req.last_name or "").strip(), clean_phone, req.email or "", role_id, role_title, clean_pwd))
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', 1, ?, 0, ?)
+    """, (new_id, clean_name, (req.first_name or "").strip(), (req.last_name or "").strip(), clean_phone, req.email or "", role_id, role_title, clean_pwd, now_db))
+
+    # Automatically welcome/add newly registered user into General Group Chat
+    welcome_msg_id = f"msg-{uuid.uuid4().hex[:8]}"
+    cursor.execute("""
+        INSERT INTO internal_messages (
+            id, sender_id, sender_name, receiver_id, receiver_name, text, media_url, media_type,
+            reply_to_id, reply_to_sender, reply_to_text, reply_to_media_type, forwarded_from, is_edited, is_pinned, is_read, created_at
+        )
+        VALUES (?, ?, ?, 'general', 'Umumiy guruh', ?, '', '', '', '', '', '', '', 0, 0, 0, ?)
+    """, (welcome_msg_id, new_id, clean_name, f"👋 {clean_name} umumiy chatga qo'shildi", now_db))
 
     cursor.execute(
         "INSERT INTO session_state (key, value) VALUES ('current_role', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
@@ -940,6 +987,41 @@ def resolve_user_ids(cursor, identifier: str) -> list[str]:
 
     return list(ids)
 
+def normalize_utc_iso(ts: Optional[str]) -> str:
+    if not ts:
+        return ""
+    s = str(ts).strip()
+    if not s or s == "Hozir":
+        return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    if " " in s and "T" not in s:
+        s = s.replace(" ", "T")
+    if len(s) >= 10 and "T" in s and not s.endswith("Z") and "+" not in s[10:] and "-" not in s[10:]:
+        s = s + "Z"
+    return s
+
+def serialize_internal_row(r, force_general: bool = False) -> Dict[str, Any]:
+    keys = r.keys() if hasattr(r, "keys") else []
+    return {
+        "id": r["id"],
+        "senderId": r["sender_id"],
+        "senderName": r["sender_name"],
+        "receiverId": "general" if force_general else r["receiver_id"],
+        "receiverName": "Umumiy guruh" if force_general else r["receiver_name"],
+        "text": r["text"] or "",
+        "mediaUrl": r["media_url"] or "",
+        "mediaType": r["media_type"] or "",
+        "replyToId": (r["reply_to_id"] or "") if "reply_to_id" in keys else "",
+        "replyToSender": (r["reply_to_sender"] or "") if "reply_to_sender" in keys else "",
+        "replyToText": (r["reply_to_text"] or "") if "reply_to_text" in keys else "",
+        "replyToMediaType": (r["reply_to_media_type"] or "") if "reply_to_media_type" in keys else "",
+        "forwardedFrom": (r["forwarded_from"] or "") if "forwarded_from" in keys else "",
+        "isEdited": bool(r["is_edited"]) if "is_edited" in keys else False,
+        "isPinned": bool(r["is_pinned"]) if "is_pinned" in keys else False,
+        "isRead": bool(r["is_read"]),
+        "createdAt": normalize_utc_iso(r["created_at"]),
+    }
+
+
 @app.get("/api/chat/internal/messages")
 def get_internal_messages(user1_id: str, user2_id: str):
     conn = get_db_connection()
@@ -961,20 +1043,7 @@ def get_internal_messages(user1_id: str, user2_id: str):
             ORDER BY created_at ASC
         """)
         rows = cursor.fetchall()
-        messages = []
-        for r in rows:
-            messages.append({
-                "id": r["id"],
-                "senderId": r["sender_id"],
-                "senderName": r["sender_name"],
-                "receiverId": "general",
-                "receiverName": "Umumiy guruh",
-                "text": r["text"] or "",
-                "mediaUrl": r["media_url"] or "",
-                "mediaType": r["media_type"] or "",
-                "isRead": bool(r["is_read"]),
-                "createdAt": r["created_at"]
-            })
+        messages = [serialize_internal_row(r, force_general=True) for r in rows]
         conn.close()
         return {"messages": messages}
 
@@ -998,22 +1067,55 @@ def get_internal_messages(user1_id: str, user2_id: str):
     """
     cursor.execute(query, u1_ids + u2_ids + u2_ids + u1_ids)
     rows = cursor.fetchall()
-    messages = []
-    for r in rows:
-        messages.append({
-            "id": r["id"],
-            "senderId": r["sender_id"],
-            "senderName": r["sender_name"],
-            "receiverId": r["receiver_id"],
-            "receiverName": r["receiver_name"],
-            "text": r["text"] or "",
-            "mediaUrl": r["media_url"] or "",
-            "mediaType": r["media_type"] or "",
-            "isRead": bool(r["is_read"]),
-            "createdAt": r["created_at"]
-        })
+    messages = [serialize_internal_row(r, force_general=False) for r in rows]
     conn.close()
     return {"messages": messages}
+
+@app.post("/api/media/upload")
+async def upload_chat_media(request: Request, filename: str = "file"):
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    raw_bytes = await request.body()
+    if not raw_bytes:
+        raise HTTPException(status_code=400, detail="Empty file body")
+
+    safe_original = Path(filename or "file").name
+    ext = Path(safe_original).suffix.lower()
+    content_type = (request.headers.get("content-type") or "").lower()
+
+    if not ext:
+        guessed_ext = mimetypes.guess_extension(content_type.split(";")[0].strip())
+        ext = guessed_ext or ".bin"
+
+    stored_name = f"{uuid.uuid4().hex}{ext}"
+    dest = UPLOAD_DIR / stored_name
+    dest.write_bytes(raw_bytes)
+
+    if content_type.startswith("image/") or ext in {".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".bmp"}:
+        media_type = "image"
+    elif content_type.startswith("video/") or ext in {".mp4", ".mov", ".webm", ".mkv", ".avi", ".m4v"}:
+        media_type = "video"
+    elif content_type.startswith("audio/") or ext in {".mp3", ".wav", ".ogg", ".m4a", ".aac", ".flac"}:
+        media_type = "audio"
+    else:
+        media_type = "file"
+
+    return {
+        "success": True,
+        "url": f"/api/media/files/{stored_name}",
+        "mediaType": media_type,
+        "filename": safe_original,
+    }
+
+
+@app.get("/api/media/files/{file_name}")
+def get_uploaded_media(file_name: str):
+    safe_name = Path(file_name).name
+    target = UPLOAD_DIR / safe_name
+    if not target.exists() or not target.is_file():
+        raise HTTPException(status_code=404, detail="Media file not found")
+    guessed_type, _ = mimetypes.guess_type(str(target))
+    return FileResponse(path=str(target), media_type=guessed_type or "application/octet-stream")
+
 
 @app.post("/api/chat/internal/messages")
 def send_internal_message(req: InternalMessageSend):
@@ -1027,10 +1129,21 @@ def send_internal_message(req: InternalMessageSend):
         target_receiver_id = "general"
         target_receiver_name = "Umumiy guruh"
 
+    now_db = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    now_iso = now_db.replace(" ", "T") + "Z"
+
     cursor.execute("""
-        INSERT INTO internal_messages (id, sender_id, sender_name, receiver_id, receiver_name, text, media_url, media_type, is_read, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, CURRENT_TIMESTAMP)
-    """, (msg_id, req.sender_id, req.sender_name, target_receiver_id, target_receiver_name, req.text, req.media_url, req.media_type))
+        INSERT INTO internal_messages (
+            id, sender_id, sender_name, receiver_id, receiver_name, text, media_url, media_type,
+            reply_to_id, reply_to_sender, reply_to_text, reply_to_media_type, forwarded_from, is_edited, is_pinned, is_read, created_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, ?)
+    """, (
+        msg_id, req.sender_id, req.sender_name, target_receiver_id, target_receiver_name,
+        req.text, req.media_url, req.media_type,
+        req.reply_to_id or "", req.reply_to_sender or "", req.reply_to_text or "", req.reply_to_media_type or "",
+        req.forwarded_from or "", now_db
+    ))
     conn.commit()
     conn.close()
     return {
@@ -1044,8 +1157,15 @@ def send_internal_message(req: InternalMessageSend):
             "text": req.text,
             "mediaUrl": req.media_url,
             "mediaType": req.media_type,
+            "replyToId": req.reply_to_id or "",
+            "replyToSender": req.reply_to_sender or "",
+            "replyToText": req.reply_to_text or "",
+            "replyToMediaType": req.reply_to_media_type or "",
+            "forwardedFrom": req.forwarded_from or "",
+            "isEdited": False,
+            "isPinned": False,
             "isRead": False,
-            "createdAt": "Hozir"
+            "createdAt": now_iso
         }
     }
 
@@ -1061,6 +1181,42 @@ def delete_internal_messages(req: MessageDeleteRequest):
     conn.commit()
     conn.close()
     return {"success": True, "deleted_count": deleted_count}
+
+@app.post("/api/chat/internal/update-media")
+def update_internal_message_media(req: InternalMediaUpdateRequest):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute(
+        "UPDATE internal_messages SET media_url = ?, media_type = ? WHERE id = ?",
+        (req.media_url, req.media_type, req.message_id)
+    )
+    conn.commit()
+    conn.close()
+    return {"success": True}
+
+@app.post("/api/chat/internal/edit")
+def edit_internal_message(req: InternalMessageEditRequest):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute(
+        "UPDATE internal_messages SET text = ?, is_edited = 1 WHERE id = ?",
+        (req.text, req.message_id)
+    )
+    conn.commit()
+    conn.close()
+    return {"success": True}
+
+@app.post("/api/chat/internal/pin")
+def pin_internal_message(req: InternalMessagePinRequest):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute(
+        "UPDATE internal_messages SET is_pinned = ? WHERE id = ?",
+        (1 if req.is_pinned else 0, req.message_id)
+    )
+    conn.commit()
+    conn.close()
+    return {"success": True}
 
 @app.post("/api/chat/internal/clear-history")
 def clear_internal_history(req: ClearHistoryRequest):
@@ -1105,12 +1261,18 @@ def get_recent_internal_chats(user_id: str):
             other_id = r["receiver_id"] if r["sender_id"] in u_ids else r["sender_id"]
 
         is_unread = 1 if (r["receiver_id"] in u_ids and not r["is_read"]) else 0
-        preview = r["text"] or ("📷 Rasm" if r["media_type"] == "image" else ("🎤 Ovozli xabar" if r["media_type"] == "audio" else ("Media fayl" if r["media_url"] else "")))
+        preview = r["text"] or (
+            "🖼 Albom" if r["media_type"] == "album"
+            else ("📷 Rasm" if r["media_type"] == "image"
+                  else ("🎬 Video" if r["media_type"] == "video"
+                        else ("🎤 Ovozli xabar" if r["media_type"] == "audio"
+                              else ("Media fayl" if r["media_url"] else ""))))
+        )
 
         if other_id not in recent_map:
             entry = {
                 "lastMessage": preview,
-                "lastTime": r["created_at"],
+                "lastTime": normalize_utc_iso(r["created_at"]),
                 "lastSender": r["sender_name"],
                 "unread": is_unread
             }
@@ -1155,6 +1317,121 @@ def get_unread_internal_messages(user_id: str):
             "createdAt": r["created_at"]
         })
     return {"messages": messages}
+
+# ==================== KANBAN STAGES (Tizim konstruktori) ====================
+
+STAGE_ADMIN_ROLES = {"super_admin", "admin"}
+HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
+
+@app.get("/api/kanban/stages")
+def get_kanban_stages(industry: str = "avtosalon"):
+    """Saved stages for an industry (empty list = app defaults) plus deal counts per column."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT id, title, color, is_won FROM kanban_stages WHERE industry = ? ORDER BY position ASC",
+        (industry,)
+    )
+    stages = [
+        {"id": r["id"], "title": r["title"], "color": r["color"], "isWon": bool(r["is_won"])}
+        for r in cursor.fetchall()
+    ]
+    cursor.execute(
+        "SELECT column_id, COUNT(*) AS n FROM deals WHERE industry = ? GROUP BY column_id",
+        (industry,)
+    )
+    counts = {r["column_id"]: r["n"] for r in cursor.fetchall()}
+    conn.close()
+    return {"stages": stages, "dealCounts": counts}
+
+@app.put("/api/kanban/stages")
+def save_kanban_stages(req: KanbanStagesSaveRequest):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("SELECT role_id FROM staff WHERE id = ?", (req.actor_id,))
+        actor = cursor.fetchone()
+        if not actor or (actor["role_id"] or "") not in STAGE_ADMIN_ROLES:
+            raise HTTPException(status_code=403, detail="Bosqichlarni faqat administrator o'zgartira oladi.")
+
+        stages = req.stages
+        if not stages:
+            raise HTTPException(status_code=400, detail="Kamida bitta bosqich bo'lishi kerak.")
+        if len(stages) > 20:
+            raise HTTPException(status_code=400, detail="Bosqichlar soni 20 tadan oshmasligi kerak.")
+        ids = [s.id.strip() for s in stages]
+        if any(not i for i in ids) or len(set(ids)) != len(ids):
+            raise HTTPException(status_code=400, detail="Bosqich identifikatorlari takrorlanmasligi kerak.")
+        for s in stages:
+            if not s.title.strip():
+                raise HTTPException(status_code=400, detail="Bosqich nomi bo'sh bo'lishi mumkin emas.")
+            if len(s.title.strip()) > 40:
+                raise HTTPException(status_code=400, detail=f"\"{s.title.strip()[:20]}...\" nomi 40 belgidan uzun.")
+            if not HEX_COLOR_RE.match(s.color):
+                raise HTTPException(status_code=400, detail=f"\"{s.title.strip()}\" uchun rang noto'g'ri.")
+        if sum(1 for s in stages if s.is_won) > 1:
+            raise HTTPException(status_code=400, detail="Faqat bitta bosqich sotuv bosqichi bo'lishi mumkin.")
+
+        # A stage that still holds deals cannot be removed.
+        cursor.execute(
+            "SELECT column_id, COUNT(*) AS n FROM deals WHERE industry = ? GROUP BY column_id",
+            (req.industry,)
+        )
+        blocked = [
+            (r["column_id"], r["n"]) for r in cursor.fetchall()
+            if r["column_id"] not in ids and r["n"] > 0
+        ]
+        if blocked:
+            col_id, n = blocked[0]
+            cursor.execute(
+                "SELECT title FROM kanban_stages WHERE industry = ? AND id = ?", (req.industry, col_id)
+            )
+            row = cursor.fetchone()
+            if not row:
+                cursor.execute(
+                    "SELECT column_title AS title FROM kanban_stage_sla WHERE industry = ? AND column_id = ?",
+                    (req.industry, col_id)
+                )
+                row = cursor.fetchone()
+            name = row["title"] if row else col_id
+            raise HTTPException(
+                status_code=409,
+                detail=f"\"{name}\" bosqichida {n} ta bitim bor. Avval ularni boshqa bosqichga o'tkazing."
+            )
+
+        cursor.execute("DELETE FROM kanban_stages WHERE industry = ?", (req.industry,))
+        for pos, s in enumerate(stages):
+            title = s.title.strip()
+            cursor.execute(
+                "INSERT INTO kanban_stages (industry, id, title, color, position, is_won) VALUES (?, ?, ?, ?, ?, ?)",
+                (req.industry, s.id.strip(), title, s.color.upper(), pos, 1 if s.is_won else 0)
+            )
+            # Keep SLA rows in step: rename/recolour existing ones, add a 24h default for new stages.
+            cursor.execute(
+                "UPDATE kanban_stage_sla SET column_title = ?, color = ?, updated_at = CURRENT_TIMESTAMP WHERE industry = ? AND column_id = ?",
+                (title, s.color.upper(), req.industry, s.id.strip())
+            )
+            if cursor.rowcount == 0:
+                cursor.execute(
+                    "INSERT INTO kanban_stage_sla (id, industry, column_id, column_title, time_limit_minutes, warning_threshold_percent, color) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (f"sla_{req.industry}_{s.id.strip()}", req.industry, s.id.strip(), title, 1440, 80, s.color.upper())
+                )
+            cursor.execute(
+                "UPDATE deals SET color = ? WHERE industry = ? AND column_id = ?",
+                (s.color.upper(), req.industry, s.id.strip())
+            )
+        placeholders = ",".join("?" for _ in ids)
+        cursor.execute(
+            f"DELETE FROM kanban_stage_sla WHERE industry = ? AND column_id NOT IN ({placeholders})",
+            (req.industry, *ids)
+        )
+        conn.commit()
+    except HTTPException:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    return {"success": True, "message": "Kanban bosqichlari saqlandi."}
 
 # ==================== KANBAN SLA & MOVEMENT TRACKING ====================
 
@@ -1241,7 +1518,7 @@ def get_deal_stage_history(deal_id: Optional[str] = None, industry: Optional[str
             "isSale": bool(r["is_sale"]) if "is_sale" in r.keys() else False,
             "saleDurationSeconds": r["sale_duration_seconds"] if "sale_duration_seconds" in r.keys() else 0,
             "industry": r["industry"] or "avtosalon",
-            "createdAt": r["created_at"]
+            "createdAt": normalize_utc_iso(r["created_at"])
         })
     return {"history": history}
 
@@ -1251,8 +1528,9 @@ def record_deal_move(req: DealMoveRequest):
     conn = get_db_connection()
     cursor = conn.cursor()
     
-    now_dt = datetime.now()
-    now_iso = now_dt.isoformat()
+    # DB timestamps (CURRENT_TIMESTAMP) are UTC, so compare against UTC too.
+    now_dt = datetime.now(timezone.utc).replace(tzinfo=None)
+    now_iso = now_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
     duration_seconds = req.duration_seconds or 0
     
     # 1. Fetch deal row to calculate durations accurately
@@ -1263,7 +1541,7 @@ def record_deal_move(req: DealMoveRequest):
         old_entered_at = deal_row["entered_column_at"]
         if (not duration_seconds or duration_seconds <= 0) and old_entered_at:
             try:
-                entered_clean = str(old_entered_at).replace('T', ' ').split('.')[0]
+                entered_clean = str(old_entered_at).replace('T', ' ').rstrip('Z').split('.')[0]
                 entered_dt = datetime.strptime(entered_clean, '%Y-%m-%d %H:%M:%S')
                 calc_diff = int((now_dt - entered_dt).total_seconds())
                 if calc_diff > 0:
@@ -1288,8 +1566,18 @@ def record_deal_move(req: DealMoveRequest):
     title_lower = (req.to_column_title or "").lower()
     col_lower = (req.to_column_id or "").lower()
     ind_lower = (req.industry or "avtosalon").lower()
-    
-    if "avto" in ind_lower or "car" in ind_lower:
+
+    # Stages configured in Tizim konstruktori decide the sale stage explicitly.
+    cursor.execute("SELECT COUNT(*) FROM kanban_stages WHERE industry = ?", (req.industry or "avtosalon",))
+    has_custom_stages = cursor.fetchone()[0] > 0
+    if has_custom_stages:
+        cursor.execute(
+            "SELECT is_won FROM kanban_stages WHERE industry = ? AND id = ?",
+            (req.industry or "avtosalon", req.to_column_id)
+        )
+        stage_row = cursor.fetchone()
+        is_final_sale = bool(stage_row and stage_row["is_won"])
+    elif "avto" in ind_lower or "car" in ind_lower:
         # Avtosalonda FAQAT 'Mashina topshirildi' (col-5) sotuv hisoblanadi!
         if "col-5" in col_lower or "topshirildi" in title_lower:
             is_final_sale = True
@@ -1308,7 +1596,7 @@ def record_deal_move(req: DealMoveRequest):
     sale_duration = new_total_duration if is_final_sale else 0
     if is_final_sale and deal_row and deal_row["created_at"]:
         try:
-            created_clean = str(deal_row["created_at"]).replace('T', ' ').split('.')[0]
+            created_clean = str(deal_row["created_at"]).replace('T', ' ').rstrip('Z').split('.')[0]
             created_dt = datetime.strptime(created_clean, '%Y-%m-%d %H:%M:%S')
             from_create_diff = int((now_dt - created_dt).total_seconds())
             if from_create_diff > sale_duration:
@@ -1414,7 +1702,7 @@ def get_card_stage_times():
     for r in rows:
         times_map[r["deal_id"]] = {
             "columnId": r["column_id"],
-            "enteredAt": r["entered_at"]
+            "enteredAt": normalize_utc_iso(r["entered_at"])
         }
     return {"times": times_map}
 
@@ -1470,13 +1758,13 @@ def get_kanban_deals(industry: Optional[str] = None):
             "color": r["color"] or "#AE00FF",
             "columnId": r["column_id"],
             "industry": r["industry"] if "industry" in r.keys() else (industry or "avtosalon"),
-            "enteredColumnAt": r["entered_column_at"] if "entered_column_at" in r.keys() else None,
-            "createdAt": r["created_at"] if "created_at" in r.keys() else None,
+            "enteredColumnAt": normalize_utc_iso(r["entered_column_at"]) or None if "entered_column_at" in r.keys() else None,
+            "createdAt": normalize_utc_iso(r["created_at"]) or None if "created_at" in r.keys() else None,
             "totalDurationSeconds": r["total_duration_seconds"] if "total_duration_seconds" in r.keys() else 0,
             "lastMoveDurationSeconds": r["last_move_duration_seconds"] if "last_move_duration_seconds" in r.keys() else 0,
             "transitionsCount": r["transitions_count"] if "transitions_count" in r.keys() else 0,
             "isSold": bool(r["is_sold"]) if "is_sold" in r.keys() else False,
-            "soldAt": r["sold_at"] if "sold_at" in r.keys() else None,
+            "soldAt": normalize_utc_iso(r["sold_at"]) or None if "sold_at" in r.keys() else None,
             "soldById": r["sold_by_id"] if "sold_by_id" in r.keys() else None,
             "soldByName": r["sold_by_name"] if "sold_by_name" in r.keys() else None,
             "saleDurationSeconds": r["sale_duration_seconds"] if "sale_duration_seconds" in r.keys() else 0
@@ -1703,8 +1991,8 @@ def get_staff_sales_stats(industry: Optional[str] = None):
             "price": d["price"] or "0 so'm",
             "priceNum": num_price,
             "saleDurationSeconds": dur,
-            "soldAt": d["sold_at"] or d["last_updated"],
-            "createdAt": d["created_at"],
+            "soldAt": normalize_utc_iso(d["sold_at"]) if d["sold_at"] else d["last_updated"],
+            "createdAt": normalize_utc_iso(d["created_at"]),
             "industry": d["industry"] if "industry" in d.keys() else "avtosalon"
         })
         
@@ -1766,7 +2054,7 @@ def get_kanban_audit_history(staff_id: Optional[str] = None, industry: Optional[
             "saleDurationSeconds": r["sale_duration_seconds"] if "sale_duration_seconds" in r.keys() else 0,
             "industry": r["industry"] or "avtosalon",
             "price": r["price"] if "price" in r.keys() else "0 so'm",
-            "createdAt": r["created_at"]
+            "createdAt": normalize_utc_iso(r["created_at"])
         })
     return {"audit": audit_list}
 

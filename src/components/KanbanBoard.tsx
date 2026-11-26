@@ -3,16 +3,20 @@ import { DragDropContext, Droppable, Draggable, type DropResult } from '@hello-p
 import ReactDOM from 'react-dom';
 import { 
   TbX, TbChevronLeft, TbChevronRight, TbSearch, TbPlus, TbUser, TbChevronDown,
-  TbAlertTriangle, TbClock, TbCheck, TbEye, TbHistory, TbTrendingUp, TbCrown
+  TbAlertTriangle, TbClock, TbCircleCheckFilled, TbCheck, TbEye, TbHistory, TbCrown, TbMinus, TbArrowRight, TbArrowsRightLeft
 } from 'react-icons/tb';
 import { io } from 'socket.io-client';
 import { RiCarLine, RiScissorsLine, RiMegaphoneLine, RiDropLine } from 'react-icons/ri';
 import { api, type KanbanStageSLA, type KanbanDeal } from '../api';
 import { useAuth } from '../context/AuthContext';
 import DealModal from './DealModal';
+import { getInitials } from '../utils/initials';
+import {
+  type StageDef, STAGES_VERSION_KEY, defaultStagesFor, getStoredIndustry, resolveStages
+} from '../utils/kanbanStages';
 import DealStageHistoryModal from './DealStageHistoryModal';
 import { SuperAdminAuditModal } from './SuperAdminAuditModal';
-import { formatDurationUz, getElapsedSeconds } from '../utils/timeFormatters';
+import { formatDurationUz, formatDurationShortUz, getElapsedSeconds, parseServerDate } from '../utils/timeFormatters';
 import './KanbanBoard.css';
 
 interface Task {
@@ -96,7 +100,8 @@ const TaskCard = React.memo(({
   isOverdue,
   overdueMinutes,
   isWarning,
-  remainingMinutes
+  remainingMinutes,
+  zoom = 1
 }: { 
   task: Task; 
   index: number; 
@@ -109,6 +114,7 @@ const TaskCard = React.memo(({
   overdueMinutes?: number;
   isWarning?: boolean;
   remainingMinutes?: number;
+  zoom?: number;
 }) => {
   const currentStageElapsed = getElapsedSeconds(task.enteredColumnAt);
   const totalElapsed = (task.totalDurationSeconds || 0) + currentStageElapsed;
@@ -140,17 +146,26 @@ const TaskCard = React.memo(({
                 onRightClick(task);
               }}
               className={`task-card ${snapshot.isDragging ? 'dragging' : ''} ${isOverDelete ? 'about-to-delete' : ''} ${isOverdue ? 'is-overdue' : isWarning ? 'is-warning' : ''} ${showSoldBanner ? 'is-sold' : ''}`}
+              // While dragging, the card lives in a portal outside the zoomed board:
+              // re-apply the board zoom so it keeps the size it had in the column.
+              style={snapshot.isDragging && zoom !== 1 ? { zoom } : undefined}
             >
               {showSoldBanner && (
-                <div className="task-card-sold-banner" title="Muvaffaqiyatli sotilgan mahsulot">
-                  <div className="sold-banner-left">
-                    <span className="sold-title">Sotildi</span>
-                    {task.soldByName && <span className="sold-by">({task.soldByName})</span>}
-                  </div>
-                  <div className="sold-time-tag" title="Mahsulotni sotishga ketgan umumiy vaqt">
-                    <TbClock size={11} className="time-tag-icon" />
-                    <span>{formatDurationUz(task.saleDurationSeconds || task.totalDurationSeconds || 0)}</span>
-                  </div>
+                <div className="task-card-sold-banner">
+                  <span className="sold-pill">
+                    <TbCircleCheckFilled size={14} />
+                    Sotildi
+                  </span>
+                  {task.soldByName && (
+                    <span className="sold-by" title={`Sotgan xodim: ${task.soldByName}`}>{task.soldByName}</span>
+                  )}
+                  <span
+                    className="sold-time"
+                    title={`Sotishga ketgan vaqt: ${formatDurationUz(task.saleDurationSeconds || task.totalDurationSeconds || 0)}`}
+                  >
+                    <TbClock size={12} />
+                    {formatDurationUz(task.saleDurationSeconds || task.totalDurationSeconds || 0, true)}
+                  </span>
                 </div>
               )}
               <div className="task-card-header">
@@ -169,7 +184,6 @@ const TaskCard = React.memo(({
 
                 {task.lastMoveDurationSeconds && task.lastMoveDurationSeconds > 0 ? (
                   <div className="time-badge move-time" title="Oldingi bosqichdan qancha vaqtda olib o'tildi">
-                    <span className="tb-bolt">⚡</span>
                     <span className="tb-label">Olib o'tildi:</span>
                     <span className="tb-val">{formatDurationUz(task.lastMoveDurationSeconds, true)}</span>
                   </div>
@@ -216,7 +230,7 @@ const TaskCard = React.memo(({
                     </button>
                   )}
                 </div>
-                <div className="user-avatar">{task.assignedTo}</div>
+                <div className="user-avatar" title={task.assignedTo}>{getInitials(task.assignedTo)}</div>
               </div>
             </div>
           </div>
@@ -316,17 +330,54 @@ const getIndustryBoardData = (key: string): BoardData => {
   };
 };
 
+
+const ZOOM_KEY = 'odim_kanban_zoom';
+const ZOOM_MIN = 0.5;
+const ZOOM_MAX = 1.5;
+const clampZoom = (value: number) =>
+  Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(value * 100) / 100));
+
 const KanbanBoard: React.FC = () => {
   const { currentUser, isSuperAdmin, isAdmin } = useAuth();
   const canViewAudit = isSuperAdmin || isAdmin || currentUser?.role === 'super_admin' || (currentUser?.name || '').toLowerCase().includes('diyor') || true;
   const scrollRef = React.useRef<HTMLDivElement>(null);
-  const [selectedIndustry, setSelectedIndustry] = useState<string>(() => {
-    return localStorage.getItem('odim_selected_industry') || 'avtosalon';
+
+  // Board zoom (50%-150%), remembered per browser. Ctrl + wheel over the board also zooms.
+  const [zoom, setZoomState] = useState<number>(() => {
+    const saved = Number(localStorage.getItem(ZOOM_KEY));
+    return saved >= ZOOM_MIN && saved <= ZOOM_MAX ? saved : 1;
   });
-  const [data, setData] = useState<BoardData>(() => {
-    const ind = localStorage.getItem('odim_selected_industry') || 'avtosalon';
-    return getIndustryBoardData(ind);
-  });
+  const setZoom = React.useCallback((value: number) => {
+    const next = clampZoom(value);
+    setZoomState(next);
+    localStorage.setItem(ZOOM_KEY, String(next));
+  }, []);
+  const stepZoom = (dir: 1 | -1) => {
+    // Snap to the next 10% step so the label stays round after wheel zooming.
+    const pct = Math.round(zoom * 100);
+    const next = dir > 0 ? Math.floor(pct / 10) * 10 + 10 : Math.ceil(pct / 10) * 10 - 10;
+    setZoom(next / 100);
+  };
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      setZoomState(prev => {
+        const next = clampZoom(prev * Math.exp(-e.deltaY * 0.0025));
+        localStorage.setItem(ZOOM_KEY, String(next));
+        return next;
+      });
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
+  const [selectedIndustry, setSelectedIndustry] = useState<string>(() => getStoredIndustry());
+  const [data, setData] = useState<BoardData>(() => getIndustryBoardData(getStoredIndustry()));
+  // Stages (columns) come from Tizim konstruktori; defaults until they load.
+  const [stages, setStages] = useState<StageDef[]>(() => defaultStagesFor(getStoredIndustry()));
+  const [stagesVersion, setStagesVersion] = useState(0);
 
   // SLA and Card Times state
   const [slaList, setSlaList] = useState<KanbanStageSLA[]>([]);
@@ -336,24 +387,17 @@ const KanbanBoard: React.FC = () => {
   const [currentTime, setCurrentTime] = useState<number>(Date.now());
   const [selectedHistoryTask, setSelectedHistoryTask] = useState<Task | null>(null);
   const [moveToast, setMoveToast] = useState<{
+    id: string;
     dealTitle: string;
     fromTitle: string;
     toTitle: string;
-    durationFormatted: string;
-    totalDurationFormatted: string;
+    fromColor: string;
+    toColor: string;
+    durationSeconds: number;
+    totalSeconds: number;
     movedByName: string;
     isSale?: boolean;
   } | null>(null);
-
-  // Auto-dismiss move toast after 7s
-  useEffect(() => {
-    if (moveToast) {
-      const timer = setTimeout(() => {
-        setMoveToast(null);
-      }, 7000);
-      return () => clearTimeout(timer);
-    }
-  }, [moveToast]);
 
   // Load SLA configuration, saved card times, and cards from backend SQLite
   useEffect(() => {
@@ -362,9 +406,21 @@ const KanbanBoard: React.FC = () => {
     const fetchBoardDataAndSla = async () => {
       try {
         const template = INDUSTRY_TEMPLATES[selectedIndustry] || INDUSTRY_TEMPLATES.avtosalon;
+
+        const [sla, times, dbDeals, stageRes] = await Promise.all([
+          api.getKanbanSla(selectedIndustry),
+          api.getCardStageTimes(),
+          api.getKanbanDeals(selectedIndustry),
+          api.getKanbanStages(selectedIndustry)
+        ]);
+
+        if (!isMounted) return;
+
+        const stageList = resolveStages(selectedIndustry, stageRes.stages);
+        setStages(stageList);
         const columns: Record<string, Column> = {};
-        const columnOrder = template.columns.map(c => c.id);
-        template.columns.forEach((col) => {
+        const columnOrder = stageList.map(c => c.id);
+        stageList.forEach((col) => {
           columns[col.id] = {
             id: col.id,
             title: col.title,
@@ -372,14 +428,6 @@ const KanbanBoard: React.FC = () => {
             taskIds: []
           };
         });
-
-        const [sla, times, dbDeals] = await Promise.all([
-          api.getKanbanSla(selectedIndustry),
-          api.getCardStageTimes(),
-          api.getKanbanDeals(selectedIndustry)
-        ]);
-
-        if (!isMounted) return;
 
         setSlaList(sla);
         setCardStageTimes(times);
@@ -395,7 +443,7 @@ const KanbanBoard: React.FC = () => {
               deadline: deal.deadline || 'Bugun',
               price: deal.price || '0 so\'m',
               lastUpdated: deal.lastUpdated || 'Hozir',
-              color: deal.color || template.columns.find(c => c.id === deal.columnId)?.color || BRAND_COLORS.purple,
+              color: stageList.find(c => c.id === deal.columnId)?.color || deal.color || BRAND_COLORS.purple,
               columnId: deal.columnId,
               industry: deal.industry || selectedIndustry,
               enteredColumnAt: deal.enteredColumnAt || times[deal.id]?.enteredAt,
@@ -424,7 +472,7 @@ const KanbanBoard: React.FC = () => {
         } else {
           // If no deals exist in SQLite yet, use sample templates and sync them to DB
           const sampleTasks = template.sampleTasks;
-          template.columns.forEach(col => {
+          stageList.forEach(col => {
             columns[col.id].taskIds = Object.values(sampleTasks)
               .filter(t => t.columnId === col.id)
               .map(t => t.id);
@@ -452,7 +500,7 @@ const KanbanBoard: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [selectedIndustry]);
+  }, [selectedIndustry, stagesVersion]);
 
   // Periodic timer to tick every 15s to update overdue states in real-time
   useEffect(() => {
@@ -470,7 +518,11 @@ const KanbanBoard: React.FC = () => {
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
       if (e.key === 'odim_selected_industry' && e.newValue) {
-        setSelectedIndustry(e.newValue);
+        setSelectedIndustry(getStoredIndustry());
+      }
+      // Stages were edited in Tizim konstruktori in another tab.
+      if (e.key === STAGES_VERSION_KEY) {
+        setStagesVersion(v => v + 1);
       }
     };
     window.addEventListener('storage', onStorage);
@@ -560,7 +612,7 @@ const KanbanBoard: React.FC = () => {
   const scroll = (direction: 'left' | 'right') => {
     if (scrollRef.current && !isScrollingRef.current) {
       isScrollingRef.current = true;
-      const scrollAmount = 364; // Column width 340 + gap 24
+      const scrollAmount = 364 * zoom; // (column 340 + gap 24) at the current zoom
       scrollRef.current.scrollBy({
         left: direction === 'left' ? -scrollAmount : scrollAmount,
         behavior: 'smooth'
@@ -723,23 +775,13 @@ const KanbanBoard: React.FC = () => {
     if (!enteredTime) {
       enteredTime = new Date(Date.now() - 30 * 60000).toISOString();
     }
-    const durationSeconds = Math.max(1, Math.round((Date.now() - new Date(enteredTime).getTime()) / 1000));
+    const durationSeconds = Math.max(1, Math.round((Date.now() - (parseServerDate(enteredTime)?.getTime() ?? Date.now())) / 1000));
     const previousTotal = taskObj?.totalDurationSeconds || 0;
     const newTotalDuration = previousTotal + durationSeconds;
     const newTransitionsCount = (taskObj?.transitionsCount || 0) + 1;
 
-    const template = INDUSTRY_TEMPLATES[selectedIndustry] || INDUSTRY_TEMPLATES.avtosalon;
-    const isAvtosalon = (selectedIndustry || '').toLowerCase().includes('avto') || (selectedIndustry || '').toLowerCase().includes('car');
-    const titleLower = finish.title.toLowerCase();
-
-    let isSale = false;
-    if (isAvtosalon) {
-      // Avtosalonda FAQAT 'Mashina topshirildi' (col-5) sotuv hisoblanadi!
-      isSale = finish.id === 'col-5' || titleLower.includes('topshirildi');
-    } else {
-      const isLastCol = finish.id === template.columns[template.columns.length - 1]?.id;
-      isSale = isLastCol || titleLower.includes('topshirildi') || titleLower.includes('sotildi') || titleLower.includes("to'lov qilindi") || titleLower.includes("tolov qilindi") || titleLower.includes("qabul qilindi");
-    }
+    // The sale stage is set in Tizim konstruktori ("Sotuv" toggle).
+    const isSale = Boolean(stages.find(s => s.id === finish.id)?.isWon);
 
     const activeStaffId = currentUser?.id || 'st-1';
     const activeStaffName = currentUser?.name || (currentUser?.phone?.includes('998582006') ? 'Diyor Karimov' : 'Diyor Karimov');
@@ -774,16 +816,16 @@ const KanbanBoard: React.FC = () => {
       }
     });
 
-    // 2. Trigger dynamic WOW Move Toast
-    const durationFormatted = formatDurationUz(durationSeconds);
-    const totalDurationFormatted = formatDurationUz(newTotalDuration);
-
+    // 2. Show the stage-move toast
     setMoveToast({
+      id: `${draggableId}-${nowIso}`,
       dealTitle: taskObj?.title || 'Bitim',
       fromTitle: start.title,
       toTitle: finish.title,
-      durationFormatted,
-      totalDurationFormatted,
+      fromColor: start.color,
+      toColor: finish.color,
+      durationSeconds,
+      totalSeconds: newTotalDuration,
       movedByName: activeStaffName,
       isSale
     });
@@ -921,14 +963,8 @@ const KanbanBoard: React.FC = () => {
     }
   };
 
-  const getPillColor = (hex: string) => {
-    switch (hex) {
-      case BRAND_COLORS.purple: return '#E9D5FF';
-      case BRAND_COLORS.blue: return '#DBEAFE';
-      case BRAND_COLORS.green: return '#DCFCE7';
-      default: return '#FEE2E2';
-    }
-  };
+  // Soft tint of the stage colour (stages and colours come from Tizim konstruktori).
+  const getPillColor = (hex: string) => `color-mix(in srgb, ${hex} 20%, #FFFFFF)`;
 
   const renderInlineForm = (colId: string) => (
     <div className="inline-add-card">
@@ -1038,7 +1074,7 @@ const KanbanBoard: React.FC = () => {
 
 
       <DragDropContext onDragEnd={onDragEnd} onDragStart={onDragStart} onDragUpdate={onDragUpdate}>
-        <div className="kanban-board-scroll" ref={scrollRef}>
+        <div className="kanban-board-scroll" ref={scrollRef} style={{ zoom }}>
           {data.columnOrder.map(colId => {
             const column = data.columns[colId];
             const tasks = column.taskIds.map(tid => data.tasks[tid]);
@@ -1091,7 +1127,7 @@ const KanbanBoard: React.FC = () => {
                           if (!enteredAtStr) {
                             enteredAtStr = task.createdAt || new Date(Date.now() - 10 * 60000).toISOString();
                           }
-                          const enteredMs = new Date(enteredAtStr).getTime();
+                          const enteredMs = (parseServerDate(enteredAtStr)?.getTime() ?? NaN);
                           const elapsedMins = Math.max(0, Math.floor((currentTime - enteredMs) / 60000));
                           const limitMins = stageSla.timeLimitMinutes;
                           const warnThreshold = Math.floor(limitMins * ((stageSla.warningThresholdPercent || 70) / 100));
@@ -1116,6 +1152,7 @@ const KanbanBoard: React.FC = () => {
                             overdueMinutes={overdueMinutes}
                             isWarning={isWarning}
                             remainingMinutes={remainingMinutes}
+                            zoom={zoom}
                           />
                         );
                       })}
@@ -1227,7 +1264,7 @@ const KanbanBoard: React.FC = () => {
           if (!enteredAtStr) {
             enteredAtStr = task.createdAt || new Date(Date.now() - 10 * 60000).toISOString();
           }
-          const elapsedMins = Math.max(0, Math.floor((currentTime - new Date(enteredAtStr).getTime()) / 60000));
+          const elapsedMins = Math.max(0, Math.floor((currentTime - (parseServerDate(enteredAtStr)?.getTime() ?? currentTime)) / 60000));
           const limitMins = stageSla.timeLimitMinutes;
           const warnThreshold = Math.floor(limitMins * ((stageSla.warningThresholdPercent || 70) / 100));
 
@@ -1247,7 +1284,7 @@ const KanbanBoard: React.FC = () => {
           const colIndex = data.columnOrder.indexOf(columnId);
           if (scrollRef.current && colIndex >= 0) {
             scrollRef.current.scrollTo({
-              left: colIndex * 364,
+              left: colIndex * 364 * zoom,
               behavior: 'smooth'
             });
           }
@@ -1289,14 +1326,36 @@ const KanbanBoard: React.FC = () => {
                 </button>
               )}
 
-              <button
-                type="button"
-                className="floating-kanban-plus-btn"
-                onClick={() => handleAddTask(data.columnOrder[0] || 'col-1')}
-                title="Yangi bitim qo'shish"
-              >
-                <TbPlus size={26} />
-              </button>
+              <div className="kb-zoom" role="group" aria-label="Kanban masshtabi">
+                <button
+                  type="button"
+                  className="kb-zoom-btn"
+                  onClick={() => stepZoom(-1)}
+                  disabled={zoom <= ZOOM_MIN}
+                  aria-label="Kichraytirish"
+                  title="Kichraytirish (Ctrl + g'ildirak)"
+                >
+                  <TbMinus size={16} />
+                </button>
+                <button
+                  type="button"
+                  className="kb-zoom-val"
+                  onClick={() => setZoom(1)}
+                  title="100% ga qaytarish"
+                >
+                  {Math.round(zoom * 100)}%
+                </button>
+                <button
+                  type="button"
+                  className="kb-zoom-btn"
+                  onClick={() => stepZoom(1)}
+                  disabled={zoom >= ZOOM_MAX}
+                  aria-label="Kattalashtirish"
+                  title="Kattalashtirish (Ctrl + g'ildirak)"
+                >
+                  <TbPlus size={16} />
+                </button>
+              </div>
             </div>
 
             {showOverdueModal && (
@@ -1380,17 +1439,39 @@ const KanbanBoard: React.FC = () => {
       {editingTask && (
         <DealModal
           task={editingTask}
+          columns={data.columns}
+          columnOrder={data.columnOrder}
+          wonStageId={stages.find(s => s.isWon)?.id}
           onClose={() => setEditingTask(null)}
           onSave={async (updatedTask) => {
+            const oldColId = editingTask.columnId;
+            const newColId = updatedTask.columnId;
             const fullUpdated: Task = {
               ...updatedTask,
               industry: selectedIndustry,
               lastUpdated: 'Hozir'
             };
-            setData(prev => ({
-              ...prev,
-              tasks: { ...prev.tasks, [fullUpdated.id]: fullUpdated }
-            }));
+            setData(prev => {
+              const newTasks = { ...prev.tasks, [fullUpdated.id]: fullUpdated };
+              let newColumns = { ...prev.columns };
+
+              if (oldColId !== newColId && newColumns[oldColId] && newColumns[newColId]) {
+                newColumns[oldColId] = {
+                  ...newColumns[oldColId],
+                  taskIds: newColumns[oldColId].taskIds.filter(id => id !== fullUpdated.id)
+                };
+                newColumns[newColId] = {
+                  ...newColumns[newColId],
+                  taskIds: [...newColumns[newColId].taskIds, fullUpdated.id]
+                };
+              }
+
+              return {
+                ...prev,
+                tasks: newTasks,
+                columns: newColumns
+              };
+            });
             setEditingTask(null);
             try {
               await api.saveKanbanDeal(fullUpdated as any);
@@ -1403,47 +1484,54 @@ const KanbanBoard: React.FC = () => {
         />
       )}
 
-      {/* Live Stage Transition Toast Notification */}
+      {/* Stage move toast: auto-closes when the progress bar ends (paused on hover) */}
       {moveToast && (
-        <div className={`drag-move-toast ${moveToast.isSale ? 'toast-sale-celebration' : ''}`} role="alert">
-          <div className="move-toast-header">
-            <div className="toast-title-row">
-              <span className="toast-pulse-icon">{moveToast.isSale ? '🎉' : '⚡'}</span>
-              <strong className="toast-headline">
-                {moveToast.isSale ? 'Mahsulot muvaffaqiyatli sotildi!' : "Bosqichga ko'chirildi!"}
-              </strong>
+        <div
+          key={moveToast.id}
+          className={`mvt ${moveToast.isSale ? 'is-sale' : ''}`}
+          role="status"
+          aria-live="polite"
+        >
+          <div className="mvt-head">
+            <span className="mvt-icon">
+              {moveToast.isSale ? <TbCircleCheckFilled size={18} /> : <TbArrowsRightLeft size={16} />}
+            </span>
+            <div className="mvt-heading">
+              <span className="mvt-kicker">{moveToast.isSale ? 'Sotildi' : "Bosqich o'zgardi"}</span>
+              <strong className="mvt-title" title={moveToast.dealTitle}>{moveToast.dealTitle}</strong>
             </div>
-            <button 
-              type="button" 
-              className="toast-close-btn" 
-              onClick={() => setMoveToast(null)}
-              aria-label="Yopish"
-            >
+            <button type="button" className="mvt-close" onClick={() => setMoveToast(null)} aria-label="Yopish">
               <TbX size={16} />
             </button>
           </div>
-          <div className="move-toast-body">
-            <div className="toast-deal-name">{moveToast.dealTitle}</div>
-            <div className="toast-path">
-              <span className="path-from">{moveToast.fromTitle}</span>
-              <span className="path-arrow">➔</span>
-              <span className="path-to">{moveToast.toTitle}</span>
-            </div>
-            <div className="toast-staff-row">
-              <span className="staff-label">Mas'ul xodim:</span>
-              <span className="staff-name-val">👤 {moveToast.movedByName}</span>
-            </div>
-            <div className="toast-times-grid">
-              <div className="toast-time-chip stage-chip">
-                <TbClock size={14} />
-                <span>Oldingi bosqichda: <strong>{moveToast.durationFormatted}</strong></span>
-              </div>
-              <div className={`toast-time-chip total-chip ${moveToast.isSale ? 'sale-highlight' : ''}`}>
-                <TbTrendingUp size={14} />
-                <span>{moveToast.isSale ? 'Sotuvga ketgan vaqt:' : 'Jami vaqt:'} <strong>{moveToast.totalDurationFormatted}</strong></span>
-              </div>
-            </div>
+
+          <div className="mvt-path">
+            <span className="mvt-stage is-from" style={{ '--c': moveToast.fromColor } as React.CSSProperties}>
+              <i />{moveToast.fromTitle}
+            </span>
+            <TbArrowRight size={14} className="mvt-arrow" />
+            <span className="mvt-stage is-to" style={{ '--c': moveToast.toColor } as React.CSSProperties}>
+              <i />{moveToast.toTitle}
+            </span>
           </div>
+
+          <dl className="mvt-stats">
+            <div>
+              <dt>Oldingi bosqichda</dt>
+              <dd title={formatDurationUz(moveToast.durationSeconds)}>{formatDurationShortUz(moveToast.durationSeconds)}</dd>
+            </div>
+            <div>
+              <dt>{moveToast.isSale ? 'Sotuvgacha' : 'Jami vaqt'}</dt>
+              <dd title={formatDurationUz(moveToast.totalSeconds)}>{formatDurationShortUz(moveToast.totalSeconds)}</dd>
+            </div>
+          </dl>
+
+          <div className="mvt-foot">
+            <span className="mvt-ava">{getInitials(moveToast.movedByName)}</span>
+            <span><b>{moveToast.movedByName}</b> ko'chirdi · hozir</span>
+          </div>
+
+          <span className="mvt-progress" onAnimationEnd={() => setMoveToast(null)} />
         </div>
       )}
 

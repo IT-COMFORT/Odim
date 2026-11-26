@@ -158,7 +158,8 @@ export const DealStageHistoryModal: React.FC<DealStageHistoryModalProps> = ({
                       <span className="active-tag">Hozirgi bosqich</span>
                     </div>
                     <span className="timeline-time-badge live-badge">
-                      ⏱️ {formatDurationUz(currentElapsed)}
+                      <TbClock size={13} style={{ display: 'inline', verticalAlign: '-1px', marginRight: '4px' }} />
+                      {formatDurationUz(currentElapsed)}
                     </span>
                   </div>
                   <div className="timeline-meta-row">
@@ -185,7 +186,8 @@ export const DealStageHistoryModal: React.FC<DealStageHistoryModalProps> = ({
                           <span className="to-stage">{item.toColumnTitle}</span>
                         </div>
                         <span className="timeline-time-badge">
-                          ⏱️ {formatDurationUz(item.durationSeconds)}
+                          <TbClock size={13} style={{ display: 'inline', verticalAlign: '-1px', marginRight: '4px' }} />
+                          {formatDurationUz(item.durationSeconds)}
                         </span>
                       </div>
 

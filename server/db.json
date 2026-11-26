@@ -3,35 +3,11 @@
     "967844066": {
       "chatId": "967844066",
       "name": "nos1roff______🦅",
-      "lastMessage": "pashollllll nahuy ",
+      "lastMessage": "",
       "time": "11:13",
       "source": "telegram",
       "unreadCount": 0,
-      "messages": [
-        {
-          "id": 349,
-          "text": "shtraf tolab qoyishingizni soraymiz",
-          "time": "17:27",
-          "isMe": true,
-          "type": "text"
-        },
-        {
-          "id": 350,
-          "text": "fakyuyim kotinga kradi",
-          "time": "11:00",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null,
-          "fileId": null
-        },
-        {
-          "id": 351,
-          "text": "pashollllll nahuy ",
-          "time": "11:13",
-          "isMe": true,
-          "type": "text"
-        }
-      ]
+      "messages": []
     },
     "978996326": {
       "chatId": "978996326",
@@ -45,375 +21,20 @@
     "1150669888": {
       "chatId": "1150669888",
       "name": "D",
-      "lastMessage": "asdfasdfasdf",
+      "lastMessage": "",
       "time": "13:58",
       "source": "telegram",
       "unreadCount": 0,
-      "messages": [
-        {
-          "id": 355,
-          "text": "ddasfasd",
-          "time": "16:27",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null,
-          "fileId": null
-        },
-        {
-          "id": 356,
-          "text": "asdfasdfasdf",
-          "time": "13:58",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null,
-          "fileId": null
-        }
-      ]
+      "messages": []
     },
     "2041703880": {
       "chatId": "2041703880",
       "name": "Насыров.",
-      "lastMessage": "фавы",
+      "lastMessage": "",
       "time": "13:59",
       "source": "telegram",
       "unreadCount": 0,
-      "messages": [
-        {
-          "id": 332,
-          "text": "kmdr oyogi irivot",
-          "time": "17:21",
-          "isMe": true,
-          "type": "text"
-        },
-        {
-          "id": 333,
-          "text": "ростакасимига ирвотти лекн",
-          "time": "17:22",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null,
-          "fileId": null
-        },
-        {
-          "id": 334,
-          "text": "torimdigi pamoymu ",
-          "time": "17:22",
-          "isMe": true,
-          "type": "text"
-        },
-        {
-          "id": 335,
-          "text": "nerealni iritvoti ",
-          "time": "17:22",
-          "isMe": true,
-          "type": "text"
-        },
-        {
-          "id": 336,
-          "text": "маники масмикин",
-          "time": "17:22",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null,
-          "fileId": null
-        },
-        {
-          "id": 337,
-          "text": "voy jala ",
-          "time": "17:22",
-          "isMe": true,
-          "type": "text"
-        },
-        {
-          "id": 338,
-          "text": "otvor oynadan agar saniki bosa ",
-          "time": "17:23",
-          "isMe": true,
-          "type": "text"
-        },
-        {
-          "id": 339,
-          "text": "unaqa hid yogu ",
-          "time": "17:23",
-          "isMe": true,
-          "type": "text"
-        },
-        {
-          "id": 340,
-          "text": "bu dunyoda",
-          "time": "17:23",
-          "isMe": true,
-          "type": "text"
-        },
-        {
-          "id": 341,
-          "text": "махси кийвоганман лекн",
-          "time": "17:23",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null,
-          "fileId": null
-        },
-        {
-          "id": 342,
-          "text": "kmdr fudbol oynab almashtrmasdan kevot ",
-          "time": "17:23",
-          "isMe": true,
-          "type": "text"
-        },
-        {
-          "id": 343,
-          "text": "man sezib turiman ",
-          "time": "17:23",
-          "isMe": true,
-          "type": "text"
-        },
-        {
-          "id": 344,
-          "text": "[Stiker]",
-          "time": "17:23",
-          "isMe": false,
-          "type": "sticker",
-          "mediaUrl": "https://api.telegram.org/file/bot8862096129:AAElvj7naYtnhehF66GgFBua_12tngCbd34/stickers/file_49.webp",
-          "fileId": "CAACAgQAAxkBAAIBWGqpOOJKszi6JtaPHSQRvIQxnPsTAALcDgACglWQUKNnR54WNKIhPQQ"
-        },
-        {
-          "id": 345,
-          "text": "[GIF]",
-          "time": "17:24",
-          "isMe": true,
-          "type": "gif",
-          "mediaUrl": "https://api.telegram.org/file/bot8862096129:AAElvj7naYtnhehF66GgFBua_12tngCbd34/animations/file_50.mp4"
-        },
-        {
-          "id": 346,
-          "text": "ketu  e kech bomasdan tugatvosn prompti ",
-          "time": "17:25",
-          "isMe": true,
-          "type": "text"
-        },
-        {
-          "id": 347,
-          "text": "pizdes propkada qolamz ",
-          "time": "17:25",
-          "isMe": true,
-          "type": "text"
-        },
-        {
-          "id": 348,
-          "text": "окай",
-          "time": "17:25",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null,
-          "fileId": null
-        },
-        {
-          "id": 352,
-          "text": "gar",
-          "time": "11:18",
-          "isMe": true,
-          "type": "text"
-        },
-        {
-          "id": 353,
-          "text": "Нима",
-          "time": "10:19",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null,
-          "fileId": null
-        },
-        {
-          "id": 354,
-          "text": "гар",
-          "time": "10:19",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null,
-          "fileId": null
-        },
-        {
-          "id": 357,
-          "text": "ыафвыфавывфа",
-          "time": "13:59",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null,
-          "fileId": null
-        },
-        {
-          "id": 358,
-          "text": "ывывафывфаыавф",
-          "time": "13:59",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null,
-          "fileId": null
-        },
-        {
-          "id": 359,
-          "text": "ыавфыавфывфа",
-          "time": "13:59",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null,
-          "fileId": null
-        },
-        {
-          "id": 360,
-          "text": "ыафвывфаываф",
-          "time": "13:59",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null,
-          "fileId": null
-        },
-        {
-          "id": 361,
-          "text": "ывфаыфваывфа",
-          "time": "13:59",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null,
-          "fileId": null
-        },
-        {
-          "id": 362,
-          "text": "ыфваыфав",
-          "time": "13:59",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null,
-          "fileId": null
-        },
-        {
-          "id": 363,
-          "text": "ываф",
-          "time": "13:59",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null,
-          "fileId": null
-        },
-        {
-          "id": 364,
-          "text": "ыва",
-          "time": "13:59",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null,
-          "fileId": null
-        },
-        {
-          "id": 365,
-          "text": "ф",
-          "time": "13:59",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null,
-          "fileId": null
-        },
-        {
-          "id": 366,
-          "text": "ываф",
-          "time": "13:59",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null,
-          "fileId": null
-        },
-        {
-          "id": 367,
-          "text": "ыфва",
-          "time": "13:59",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null,
-          "fileId": null
-        },
-        {
-          "id": 368,
-          "text": "ывфа",
-          "time": "13:59",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null,
-          "fileId": null
-        },
-        {
-          "id": 369,
-          "text": "ываф",
-          "time": "13:59",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null,
-          "fileId": null
-        },
-        {
-          "id": 370,
-          "text": "ыавф",
-          "time": "13:59",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null,
-          "fileId": null
-        },
-        {
-          "id": 371,
-          "text": "ываф",
-          "time": "13:59",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null,
-          "fileId": null
-        },
-        {
-          "id": 372,
-          "text": "а",
-          "time": "13:59",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null,
-          "fileId": null
-        },
-        {
-          "id": 373,
-          "text": "ыфв",
-          "time": "13:59",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null,
-          "fileId": null
-        },
-        {
-          "id": 374,
-          "text": "фыва",
-          "time": "13:59",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null,
-          "fileId": null
-        },
-        {
-          "id": 375,
-          "text": "фыав",
-          "time": "13:59",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null,
-          "fileId": null
-        },
-        {
-          "id": 376,
-          "text": "фавы",
-          "time": "13:59",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null,
-          "fileId": null
-        }
-      ]
+      "messages": []
     },
     "5580258827": {
       "chatId": "5580258827",
@@ -427,164 +48,110 @@
     "instagram_sim_1790336148968": {
       "chatId": "instagram_sim_1790336148968",
       "name": "Azizbek (Instagram Direct)",
-      "lastMessage": "Salom, Tracker Premier narxini bilsam boladimi?",
+      "lastMessage": "",
       "time": "16:35",
       "source": "instagram",
-      "unreadCount": 1,
-      "messages": [
-        {
-          "id": "msg-1790336148984",
-          "text": "Salom, Tracker Premier narxini bilsam boladimi?",
-          "time": "16:35",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null
-        }
-      ]
+      "unreadCount": 0,
+      "messages": []
     },
     "instagram_sim_1790585254647": {
       "chatId": "instagram_sim_1790585254647",
       "name": "Azizbek (Instagram Direct)",
-      "lastMessage": "Salom! Mahsulot narxini bilsam boladimi?",
+      "lastMessage": "",
       "time": "13:47",
       "source": "instagram",
       "unreadCount": 0,
-      "messages": [
-        {
-          "id": "msg-1790585254762",
-          "text": "Salom! Mahsulot narxini bilsam boladimi?",
-          "time": "13:47",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null
-        }
-      ]
+      "messages": []
     },
     "instagram_sim_1790585745646": {
       "chatId": "instagram_sim_1790585745646",
       "name": "Madina (Instagram Direct)",
-      "lastMessage": "Assalomu alaykum! Yangi kolleksiya narxlarini yubora olasizmi?",
+      "lastMessage": "",
       "time": "13:55",
       "source": "instagram",
       "unreadCount": 0,
-      "messages": [
-        {
-          "id": "msg-1790585745660",
-          "text": "Assalomu alaykum! Yangi kolleksiya narxlarini yubora olasizmi?",
-          "time": "13:55",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null
-        }
-      ]
+      "messages": []
     },
     "instagram_sim_1790585844274": {
       "chatId": "instagram_sim_1790585844274",
       "name": "Ziyoda (Instagram Direct)",
-      "lastMessage": "Assalomu alaykum! Profilingizdan ko'rdim, tovarlar narxi qancha? Yetkazib berish bormi?",
+      "lastMessage": "",
       "time": "13:57",
       "source": "instagram",
-      "unreadCount": 1,
-      "messages": [
-        {
-          "id": "msg-1790585844275",
-          "text": "Assalomu alaykum! Profilingizdan ko'rdim, tovarlar narxi qancha? Yetkazib berish bormi?",
-          "time": "13:57",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null
-        }
-      ]
+      "unreadCount": 0,
+      "messages": []
     },
     "instagram_sim_1790585844897": {
       "chatId": "instagram_sim_1790585844897",
       "name": "Ziyoda (Instagram Direct)",
-      "lastMessage": "Assalomu alaykum! Profilingizdan ko'rdim, tovarlar narxi qancha? Yetkazib berish bormi?",
+      "lastMessage": "",
       "time": "13:57",
       "source": "instagram",
       "unreadCount": 0,
-      "messages": [
-        {
-          "id": "msg-1790585844899",
-          "text": "Assalomu alaykum! Profilingizdan ko'rdim, tovarlar narxi qancha? Yetkazib berish bormi?",
-          "time": "13:57",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null
-        }
-      ]
+      "messages": []
     },
     "instagram_sim_1790585845315": {
       "chatId": "instagram_sim_1790585845315",
       "name": "Ziyoda (Instagram Direct)",
-      "lastMessage": "Salom! Instagram Direct orqali yozyapman, yangi katalogingiz bormi?",
+      "lastMessage": "",
       "time": "13:57",
       "source": "instagram",
       "unreadCount": 0,
-      "messages": [
-        {
-          "id": "msg-1790585845316",
-          "text": "Salom! Instagram Direct orqali yozyapman, yangi katalogingiz bormi?",
-          "time": "13:57",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null
-        }
-      ]
+      "messages": []
     },
     "instagram_sim_1790585845511": {
       "chatId": "instagram_sim_1790585845511",
       "name": "Ziyoda (Instagram Direct)",
-      "lastMessage": "Salom! Instagram Direct orqali yozyapman, yangi katalogingiz bormi?",
+      "lastMessage": "",
       "time": "13:57",
       "source": "instagram",
       "unreadCount": 0,
-      "messages": [
-        {
-          "id": "msg-1790585845513",
-          "text": "Salom! Instagram Direct orqali yozyapman, yangi katalogingiz bormi?",
-          "time": "13:57",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null
-        }
-      ]
+      "messages": []
     },
     "instagram_sim_1790585845684": {
       "chatId": "instagram_sim_1790585845684",
       "name": "Jasur Karimov (Instagram)",
-      "lastMessage": "Assalomu alaykum, yangi chegirmalar haqida ma'lumot bera olasizmi?",
+      "lastMessage": "",
       "time": "13:57",
       "source": "instagram",
       "unreadCount": 0,
-      "messages": [
-        {
-          "id": "msg-1790585845685",
-          "text": "Assalomu alaykum, yangi chegirmalar haqida ma'lumot bera olasizmi?",
-          "time": "13:57",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null
-        }
-      ]
+      "messages": []
     },
     "instagram_sim_1790585848550": {
       "chatId": "instagram_sim_1790585848550",
       "name": "Nilufar (Instagram Direct)",
-      "lastMessage": "Assalomu alaykum! Profilingizdan ko'rdim, tovarlar narxi qancha? Yetkazib berish bormi?",
+      "lastMessage": "",
       "time": "13:57",
       "source": "instagram",
       "unreadCount": 0,
-      "messages": [
-        {
-          "id": "msg-1790585848551",
-          "text": "Assalomu alaykum! Profilingizdan ko'rdim, tovarlar narxi qancha? Yetkazib berish bormi?",
-          "time": "13:57",
-          "isMe": false,
-          "type": "text",
-          "mediaUrl": null
-        }
-      ]
+      "messages": []
+    },
+    "instagram_sim_1792657460154": {
+      "chatId": "instagram_sim_1792657460154",
+      "name": "Shaxzod (Instagram)",
+      "lastMessage": "",
+      "time": "13:24",
+      "source": "instagram",
+      "unreadCount": 0,
+      "messages": []
+    },
+    "instagram_sim_1792657460284": {
+      "chatId": "instagram_sim_1792657460284",
+      "name": "Jasur Karimov (Instagram)",
+      "lastMessage": "",
+      "time": "13:24",
+      "source": "instagram",
+      "unreadCount": 0,
+      "messages": []
+    },
+    "instagram_sim_1792657461208": {
+      "chatId": "instagram_sim_1792657461208",
+      "name": "Shaxzod (Instagram)",
+      "lastMessage": "",
+      "time": "13:24",
+      "source": "instagram",
+      "unreadCount": 0,
+      "messages": []
     }
   },
   "savedGifs": [

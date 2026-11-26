@@ -36,6 +36,9 @@ function AppLayout({ children }: { children: React.ReactNode }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const isLoginPage = location.pathname === '/login' || location.pathname === '/register';
   const isCallPage = location.pathname.startsWith('/call/');
+  const isStandaloneChat =
+    location.pathname === '/chat/staff/window' ||
+    new URLSearchParams(location.search).get('standalone') === '1';
 
   if (isLoginPage) {
     if (isAuthenticated) {
@@ -50,6 +53,17 @@ function AppLayout({ children }: { children: React.ReactNode }) {
 
   if (isCallPage) {
     return <>{children}</>;
+  }
+
+  if (isStandaloneChat) {
+    return (
+      <>
+        <NotificationListener />
+        <ErrorBoundary fallbackTitle="Sahifani yuklashda xatolik yuz berdi">
+          {children}
+        </ErrorBoundary>
+      </>
+    );
   }
 
 
@@ -91,10 +105,11 @@ function AppLayout({ children }: { children: React.ReactNode }) {
       <main className="main-content">
         <TopBar
           title={info.title}
-          breadcrumb={info.breadcrumb}
           onMenuClick={() => setMobileMenuOpen(true)}
         />
-        {children}
+        <ErrorBoundary fallbackTitle="Sahifani yuklashda xatolik yuz berdi">
+          {children}
+        </ErrorBoundary>
       </main>
       {mobileMenuOpen && (
         <div
@@ -127,6 +142,7 @@ function App() {
               <Route path="/register" element={<Login defaultMode="register" />} />
               <Route path="/chat/inbox" element={<ChatInbox />} />
               <Route path="/chat/staff" element={<StaffChat />} />
+              <Route path="/chat/staff/window" element={<StaffChat standalone />} />
               <Route path="/call-center" element={<CallCenter />} />
               <Route path="/call/:id" element={<VideoCallRoom />} />
               <Route path="/calendar" element={<CalendarView />} />

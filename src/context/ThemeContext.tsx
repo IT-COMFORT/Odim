@@ -8,16 +8,21 @@ interface ThemeContextType {
   setTheme: (theme: Theme) => void;
 }
 
-const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
+const globalTheme = globalThis as unknown as {
+  __ODIM_THEME_CONTEXT__?: React.Context<ThemeContextType | undefined>;
+};
+const ThemeContext =
+  globalTheme.__ODIM_THEME_CONTEXT__ ??
+  (globalTheme.__ODIM_THEME_CONTEXT__ = createContext<ThemeContextType | undefined>(undefined));
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [theme, setThemeState] = useState<Theme>('light');
-
-  useEffect(() => {
-    localStorage.setItem('odim_theme', 'light');
-    document.documentElement.setAttribute('data-theme', 'light');
-    document.body.classList.remove('dark');
-  }, []);
+  const [theme, setThemeState] = useState<Theme>(() => {
+    try {
+      return localStorage.getItem('odim_theme') === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -26,7 +31,11 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } else {
       document.body.classList.remove('dark');
     }
-    localStorage.setItem('odim_theme', theme);
+    try {
+      localStorage.setItem('odim_theme', theme);
+    } catch {
+      // ignore
+    }
   }, [theme]);
 
   const toggleTheme = () => {

@@ -846,7 +846,7 @@ let cloudflareProcess = null;
 
 function startAutoTunnel() {
   console.log("Qurilma uchun avtomatik Cloudflare Tunnel ishga tushmoqda...");
-  const child = spawn('npx', ['--yes', 'cloudflared', 'tunnel', '--url', 'http://localhost:3001'], {
+  const child = spawn('npx', ['--yes', 'cloudflared', 'tunnel', '--protocol', 'http2', '--url', 'http://localhost:3001'], {
     shell: true
   });
   

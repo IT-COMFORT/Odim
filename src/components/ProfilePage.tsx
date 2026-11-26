@@ -2,51 +2,49 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../api';
 import {
-  AVATAR_PRESETS,
   AVATAR_BG_COLORS,
-  getDefaultAvatar
+  getInitialsAvatarBg,
+  renderInitialsAvatar
 } from '../utils/avatars';
 import {
-  TbUser,
-  TbPhone,
-  TbMail,
-  TbLock,
-  TbEye,
-  TbEyeOff,
-  TbCopy,
-  TbCheck,
-  TbUpload,
-  TbTrash,
-  TbPalette,
-  TbSparkles,
-  TbShieldCheck,
-  TbDeviceFloppy
-} from 'react-icons/tb';
-import {
-  RiShieldStarLine,
-  RiShieldUserLine,
-  RiBriefcaseLine,
-  RiToolsLine,
-  RiShieldLine,
-  RiMoneyDollarCircleLine
-} from 'react-icons/ri';
+  UserRound,
+  UserRoundCog,
+  Phone,
+  Mail,
+  Eye,
+  EyeOff,
+  Copy,
+  Check,
+  CircleCheck,
+  CircleCheckBig,
+  ImagePlus,
+  Trash2,
+  Palette,
+  ShieldCheck,
+  Crown,
+  BriefcaseBusiness,
+  Wrench,
+  Wallet,
+  BadgeCheck,
+  Loader2,
+} from 'lucide-react';
 import './ProfilePage.css';
 
 const getRoleIcon = (roleId?: string, size = 14) => {
   switch (roleId) {
     case 'super_admin':
-      return <RiShieldStarLine size={size} />;
+      return <Crown size={size} strokeWidth={2} />;
     case 'admin':
-      return <RiShieldUserLine size={size} />;
+      return <ShieldCheck size={size} strokeWidth={2} />;
     case 'manager':
-      return <RiBriefcaseLine size={size} />;
+      return <BriefcaseBusiness size={size} strokeWidth={2} />;
     case 'specialist':
-      return <RiToolsLine size={size} />;
+      return <Wrench size={size} strokeWidth={2} />;
     case 'cashier':
     case 'kassir':
-      return <RiMoneyDollarCircleLine size={size} />;
+      return <Wallet size={size} strokeWidth={2} />;
     default:
-      return <RiShieldLine size={size} />;
+      return <BadgeCheck size={size} strokeWidth={2} />;
   }
 };
 
@@ -58,7 +56,6 @@ const cleanText = (text?: string): string => {
 export default function ProfilePage() {
   const { currentUser, currentRoleId, currentRole, roles, isDiyor, updateCurrentUserAvatar } = useAuth();
 
-  // Form states
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [phone, setPhone] = useState('');
@@ -66,14 +63,13 @@ export default function ProfilePage() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
-  // Avatar customizer states
-  const [selectedPresetId, setSelectedPresetId] = useState<string>('ava-green-cap');
-  const [selectedBg, setSelectedBg] = useState<string>('#d9f99d');
+  // Avatar = uploaded photo, or the user's initials on a chosen color.
+  const [selectedBg, setSelectedBg] = useState<string>(AVATAR_BG_COLORS[1].hex);
   const [customImageData, setCustomImageData] = useState<string | null>(null);
-  const [activeCategory, setActiveCategory] = useState<string>('all');
 
   // Page interaction states
   const [isSaving, setIsSaving] = useState(false);
+  const [copiedPwd, setCopiedPwd] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -88,22 +84,15 @@ export default function ProfilePage() {
       setEmail(currentUser.email || '');
       setPassword(currentUser.password || '123456');
 
-      if (currentUser.avatar) {
-        if (currentUser.avatar.startsWith('data:image/svg+xml')) {
-          const matched = AVATAR_PRESETS.find(p => p.renderSvg(p.defaultBg) === currentUser.avatar);
-          if (matched) {
-            setSelectedPresetId(matched.id);
-            setSelectedBg(matched.defaultBg);
-            setCustomImageData(null);
-          } else {
-            setCustomImageData(currentUser.avatar);
-          }
-        } else {
-          setCustomImageData(currentUser.avatar);
-        }
+      const savedBg = getInitialsAvatarBg(currentUser.avatar);
+      const isOldIllustration = currentUser.avatar?.startsWith('data:image/svg+xml') && !savedBg;
+      if (savedBg) {
+        setSelectedBg(savedBg);
+        setCustomImageData(null);
+      } else if (currentUser.avatar && !isOldIllustration) {
+        setCustomImageData(currentUser.avatar);
       } else {
-        setSelectedPresetId('ava-green-cap');
-        setSelectedBg('#d9f99d');
+        // No avatar yet, or one of the removed cartoon presets: fall back to initials.
         setCustomImageData(null);
       }
     }
@@ -114,23 +103,12 @@ export default function ProfilePage() {
     setTimeout(() => setToastMsg(null), 3500);
   };
 
+  const initials = firstName
+    ? `${firstName[0] || ''}${lastName[0] || ''}`.toUpperCase()
+    : (currentUser?.name?.slice(0, 2).toUpperCase() || 'U');
+
   // Active preview image
-  const currentPreview = customImageData
-    ? customImageData
-    : getDefaultAvatar(selectedPresetId, selectedBg);
-
-  const activePresetObj = AVATAR_PRESETS.find(p => p.id === selectedPresetId) || AVATAR_PRESETS[0];
-
-  const filteredPresets = AVATAR_PRESETS.filter(p => {
-    if (activeCategory === 'all') return true;
-    return p.category === activeCategory;
-  });
-
-  const handleSelectPreset = (id: string, defBg: string) => {
-    setSelectedPresetId(id);
-    setSelectedBg(defBg);
-    setCustomImageData(null);
-  };
+  const currentPreview = customImageData || renderInitialsAvatar(initials, selectedBg);
 
   const handleSelectBg = (hex: string) => {
     setSelectedBg(hex);
@@ -165,12 +143,9 @@ export default function ProfilePage() {
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  const handleResetAvatar = () => {
+  // Drops the photo; the initials avatar is saved with "Saqlash".
+  const handleRemovePhoto = () => {
     setCustomImageData(null);
-    setSelectedPresetId('ava-green-cap');
-    setSelectedBg('#d9f99d');
-    updateCurrentUserAvatar('');
-    showToast("Avatar boshlang'ich holatga qaytarildi");
   };
 
   const handleSaveAll = async (e?: React.FormEvent) => {
@@ -216,7 +191,7 @@ export default function ProfilePage() {
       };
       localStorage.setItem('odim_user', JSON.stringify(updatedUser));
 
-      showToast("✓ Profil ma'lumotlaringiz va yangi avataringiz saqlandi!");
+      showToast("Profil ma'lumotlaringiz va yangi avataringiz saqlandi!");
     } catch {
       showToast("Xatolik: Ma'lumotlarni saqlashda uzilish yuz berdi");
     } finally {
@@ -224,17 +199,13 @@ export default function ProfilePage() {
     }
   };
 
-  const initials = firstName
-    ? `${firstName[0] || ''}${lastName[0] || ''}`.toUpperCase()
-    : (currentUser?.name?.slice(0, 2).toUpperCase() || 'U');
-
   const displayName = `${firstName} ${lastName}`.trim() || currentUser?.name || 'Foydalanuvchi';
 
   return (
     <div className="profile-page-wrapper">
       {toastMsg && (
         <div className="profile-toast">
-          <TbCheck size={18} color="#38bdf8" />
+          <CircleCheck size={18} strokeWidth={2} color="#38bdf8" />
           <span>{toastMsg}</span>
         </div>
       )}
@@ -272,7 +243,7 @@ export default function ProfilePage() {
             disabled={isSaving}
             onClick={handleSaveAll}
           >
-            <TbDeviceFloppy size={18} />
+            {isSaving ? <Loader2 size={17} strokeWidth={2.2} className="profile-spin" /> : <CircleCheckBig size={17} strokeWidth={2.1} />}
             <span>{isSaving ? "Saqlanmoqda..." : "O'zgarishlarni saqlash"}</span>
           </button>
         </div>
@@ -280,147 +251,74 @@ export default function ProfilePage() {
 
       {/* 2. TWO-COLUMN MAIN CONTENT */}
       <div className="profile-content-grid">
-        {/* LEFT COLUMN: EMBEDDED AVATAR CUSTOMIZER */}
+        {/* LEFT COLUMN: PROFILE PHOTO (initials on a color, or an uploaded photo) */}
         <div className="profile-section-card">
           <div className="profile-card-header">
             <div className="profile-card-header-left">
               <div className="profile-card-icon-wrap">
-                <TbSparkles size={20} />
+                <ImagePlus size={19} strokeWidth={1.9} />
               </div>
               <div>
-                <h3 className="profile-card-title">Rang-barang Avatarlar Galereyasi</h3>
-                <p className="profile-card-subtitle">O'zingizga yoqqan rasmni yoki orqa fon rangini tanlang</p>
+                <h3 className="profile-card-title">Profil rasmi</h3>
+                <p className="profile-card-subtitle">Rang tanlang yoki o'z rasmingizni yuklang</p>
               </div>
             </div>
           </div>
 
-          <div className="profile-avatar-customizer">
-            {/* LIVE BANNER PREVIEW */}
-            <div className="profile-avatar-preview-banner">
-              <div className="profile-banner-avatar-circle">
-                <img src={currentPreview} alt={displayName} />
-              </div>
-
-              <div className="profile-banner-info">
-                {!customImageData ? (
-                  <div>
-                    <div className="profile-palette-title">
-                      <TbPalette size={14} />
-                      <span>Orqa fon rangini o'zgartirish:</span>
-                    </div>
-                    <div className="profile-palette-row">
-                      {AVATAR_BG_COLORS.map(c => (
-                        <button
-                          key={c.id}
-                          type="button"
-                          className={`profile-palette-chip ${selectedBg === c.hex ? 'active' : ''}`}
-                          style={{ backgroundColor: c.hex }}
-                          onClick={() => handleSelectBg(c.hex)}
-                          title={c.name}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="profile-palette-title">
-                    <TbSparkles size={14} />
-                    <span>Maxsus rasm yuklangan</span>
-                  </div>
-                )}
-              </div>
+          <div className="pav">
+            <div className="pav-preview">
+              <img src={currentPreview} alt={displayName} />
             </div>
 
-            {/* CATEGORY TABS */}
-            <div className="profile-cat-tabs">
-              <button
-                type="button"
-                className={`profile-cat-btn ${activeCategory === 'all' ? 'active' : ''}`}
-                onClick={() => setActiveCategory('all')}
-              >
-                Barchasi ({AVATAR_PRESETS.length})
-              </button>
-              <button
-                type="button"
-                className={`profile-cat-btn ${activeCategory === 'boys' ? 'active' : ''}`}
-                onClick={() => setActiveCategory('boys')}
-              >
-                O'g'il bolalar
-              </button>
-              <button
-                type="button"
-                className={`profile-cat-btn ${activeCategory === 'girls' ? 'active' : ''}`}
-                onClick={() => setActiveCategory('girls')}
-              >
-                Qizlar
-              </button>
-              <button
-                type="button"
-                className={`profile-cat-btn ${activeCategory === 'classic' ? 'active' : ''}`}
-                onClick={() => setActiveCategory('classic')}
-              >
-                Klassik & Biznes
-              </button>
-              <button
-                type="button"
-                className={`profile-cat-btn ${activeCategory === 'creative' ? 'active' : ''}`}
-                onClick={() => setActiveCategory('creative')}
-              >
-                Ijodiy
-              </button>
-            </div>
-
-            {/* AVATAR PRESETS GRID */}
-            <div className="profile-avatar-grid">
-              {filteredPresets.map(p => {
-                const isSelected = !customImageData && selectedPresetId === p.id;
-                const previewSvg = p.renderSvg(isSelected ? selectedBg : p.defaultBg);
-
-                return (
-                  <div
-                    key={p.id}
-                    className={`profile-avatar-grid-item ${isSelected ? 'active' : ''}`}
-                    onClick={() => handleSelectPreset(p.id, p.defaultBg)}
-                  >
-                    <img src={previewSvg} alt="Avatar" className="profile-avatar-grid-img" />
-                    {isSelected && (
-                      <div className="profile-avatar-badge-check">
-                        <TbCheck size={14} />
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* UPLOAD & RESET BAR */}
-            <div className="profile-upload-bar">
-              <div>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  style={{ display: 'none' }}
-                  onChange={handleFileUpload}
-                />
-                <button
-                  type="button"
-                  className="profile-upload-btn"
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  <TbUpload size={16} />
-                  <span>O'z rasmingizni yuklash</span>
-                </button>
+            <div className="pav-block">
+              <div className="pav-label">
+                <Palette size={14} strokeWidth={1.9} />
+                <span>Fon rangi</span>
               </div>
+              <div className="pav-colors" role="radiogroup" aria-label="Fon rangi">
+                {AVATAR_BG_COLORS.map(c => {
+                  const active = !customImageData && selectedBg === c.hex;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      className={`pav-color ${active ? 'is-active' : ''}`}
+                      style={{ backgroundColor: c.hex, color: c.text }}
+                      onClick={() => handleSelectBg(c.hex)}
+                      title={c.name}
+                    >
+                      {active && <Check size={14} strokeWidth={2.6} />}
+                    </button>
+                  );
+                })}
+              </div>
+              {customImageData && (
+                <p className="pav-hint">Rang tanlasangiz, rasm o'rniga bosh harflaringiz ko'rinadi.</p>
+              )}
+            </div>
 
-              {currentUser?.avatar && (
-                <button
-                  type="button"
-                  className="profile-reset-avatar-btn"
-                  onClick={handleResetAvatar}
-                  title="Avatarni o'chirish"
-                >
-                  <TbTrash size={15} />
-                  <span>Avatarni o'chirish</span>
+            <div className="pav-actions">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                style={{ display: 'none' }}
+                onChange={handleFileUpload}
+              />
+              <button
+                type="button"
+                className="pav-btn pav-btn-dark"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <ImagePlus size={16} strokeWidth={2} />
+                <span>{customImageData ? 'Boshqa rasm yuklash' : 'Rasm yuklash'}</span>
+              </button>
+              {customImageData && (
+                <button type="button" className="pav-btn pav-btn-ghost" onClick={handleRemovePhoto}>
+                  <Trash2 size={15} strokeWidth={2} />
+                  <span>Rasmni olib tashlash</span>
                 </button>
               )}
             </div>
@@ -432,7 +330,7 @@ export default function ProfilePage() {
           <div className="profile-card-header">
             <div className="profile-card-header-left">
               <div className="profile-card-icon-wrap" style={{ background: '#fef3c7', color: '#d97706' }}>
-                <TbUser size={20} />
+                <UserRoundCog size={19} strokeWidth={1.9} />
               </div>
               <div>
                 <h3 className="profile-card-title">Shaxsiy Ma'lumotlar</h3>
@@ -441,11 +339,11 @@ export default function ProfilePage() {
             </div>
           </div>
 
-          <form onSubmit={handleSaveAll} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          <form onSubmit={handleSaveAll} className="profile-form-grid">
             <div className="profile-form-group">
               <label>Ismingiz</label>
               <div className="profile-input-wrap">
-                <TbUser size={17} className="profile-input-icon" />
+                <UserRound size={16} strokeWidth={1.9} className="profile-input-icon" />
                 <input
                   type="text"
                   className="profile-input with-icon"
@@ -460,7 +358,7 @@ export default function ProfilePage() {
             <div className="profile-form-group">
               <label>Familiyangiz</label>
               <div className="profile-input-wrap">
-                <TbUser size={17} className="profile-input-icon" />
+                <UserRound size={16} strokeWidth={1.9} className="profile-input-icon" />
                 <input
                   type="text"
                   className="profile-input with-icon"
@@ -474,7 +372,7 @@ export default function ProfilePage() {
             <div className="profile-form-group">
               <label>Telefon raqamingiz</label>
               <div className="profile-input-wrap">
-                <TbPhone size={17} className="profile-input-icon" />
+                <Phone size={16} strokeWidth={1.9} className="profile-input-icon" />
                 <input
                   type="text"
                   className="profile-input with-icon"
@@ -489,7 +387,7 @@ export default function ProfilePage() {
             <div className="profile-form-group">
               <label>Email manzili</label>
               <div className="profile-input-wrap">
-                <TbMail size={17} className="profile-input-icon" />
+                <Mail size={16} strokeWidth={1.9} className="profile-input-icon" />
                 <input
                   type="email"
                   className="profile-input with-icon"
@@ -503,7 +401,7 @@ export default function ProfilePage() {
             <div className="profile-form-group">
               <label>Tizimdagi rolingiz</label>
               <div className="profile-input-wrap">
-                <TbShieldCheck size={17} className="profile-input-icon" />
+                <ShieldCheck size={16} strokeWidth={1.9} className="profile-input-icon" />
                 <input
                   type="text"
                   className="profile-input with-icon"
@@ -530,30 +428,32 @@ export default function ProfilePage() {
                   onClick={() => setShowPassword(!showPassword)}
                   title={showPassword ? "Yashirish" : "Ko'rsatish"}
                 >
-                  {showPassword ? <TbEyeOff size={16} /> : <TbEye size={16} />}
+                  {showPassword ? <EyeOff size={16} strokeWidth={1.9} /> : <Eye size={16} strokeWidth={1.9} />}
                 </button>
                 <button
                   type="button"
                   className="profile-pwd-btn"
                   onClick={() => {
                     navigator.clipboard.writeText(password);
+                    setCopiedPwd(true);
+                    setTimeout(() => setCopiedPwd(false), 1800);
                     showToast("Parol nusxalandi!");
                   }}
                   title="Nusxalash"
                 >
-                  <TbCopy size={16} />
+                  {copiedPwd ? <Check size={16} strokeWidth={2.2} /> : <Copy size={16} strokeWidth={1.9} />}
                 </button>
               </div>
             </div>
 
-            <div style={{ marginTop: '8px' }}>
+            <div className="profile-form-submit">
               <button
                 type="submit"
                 className="profile-save-btn-top"
                 disabled={isSaving}
                 style={{ width: '100%', justifyContent: 'center', padding: '12px' }}
               >
-                <TbDeviceFloppy size={18} />
+                {isSaving ? <Loader2 size={17} strokeWidth={2.2} className="profile-spin" /> : <CircleCheckBig size={17} strokeWidth={2.1} />}
                 <span>{isSaving ? "Saqlanmoqda..." : "Barcha ma'lumotlarni saqlash"}</span>
               </button>
             </div>

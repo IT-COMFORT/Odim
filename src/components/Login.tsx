@@ -30,8 +30,8 @@ export default function Login({ defaultMode }: LoginProps) {
   const [mode, setMode] = useState<'login' | 'register'>(isInitialRegister ? 'register' : 'login');
 
   // Login form state
-  const [phoneNumber, setPhoneNumber] = useState('+998 99 858 20 06');
-  const [password, setPassword] = useState('admin123');
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [password, setPassword] = useState('');
 
   // Registration form state
   const [firstName, setFirstName] = useState('');

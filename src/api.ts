@@ -600,15 +600,41 @@ export const api = {
 
   // Staff
   async getStaff(): Promise<Staff[]> {
+    const STAFF_CACHE_KEY = 'odim_staff_cache_v1';
     let remoteStaff: Staff[] = [];
+    let fetchedOk = false;
     try {
       const res = await fetch(`${API_BASE}/staff`);
       if (res.ok) {
         const data = await res.json();
-        remoteStaff = Array.isArray(data.staff) ? data.staff : [];
+        if (Array.isArray(data.staff)) {
+          remoteStaff = data.staff;
+          fetchedOk = true;
+          if (remoteStaff.length > 0) {
+            try {
+              localStorage.setItem(STAFF_CACHE_KEY, JSON.stringify(remoteStaff));
+            } catch {
+              // ignore storage quota errors
+            }
+          }
+        }
       }
     } catch (e) {
       console.warn('getStaff error:', e);
+    }
+
+    if (!fetchedOk || remoteStaff.length === 0) {
+      try {
+        const cachedRaw = localStorage.getItem(STAFF_CACHE_KEY);
+        if (cachedRaw) {
+          const cachedParsed = JSON.parse(cachedRaw);
+          if (Array.isArray(cachedParsed) && cachedParsed.length > 0) {
+            remoteStaff = cachedParsed;
+          }
+        }
+      } catch {
+        // ignore parse errors
+      }
     }
     const localUsers = getLocalRegisteredUsers();
     const combined = [...remoteStaff];
@@ -859,7 +885,27 @@ export const api = {
         merged.push(lm);
       }
     }
-    return merged.sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
+    const toMsgMs = (ts?: string) => {
+      if (!ts || ts === 'Hozir') return Date.now();
+      const norm = ts.includes('T') ? ts : `${ts.replace(' ', 'T')}${ts.includes('Z') ? '' : 'Z'}`;
+      const p = Date.parse(norm);
+      return Number.isNaN(p) ? 0 : p;
+    };
+    return merged.sort((a, b) => toMsgMs(a.createdAt) - toMsgMs(b.createdAt));
+  },
+
+  async uploadMedia(file: File): Promise<{ success: boolean; url: string; mediaType: 'image' | 'video' | 'audio' | 'file'; filename: string }> {
+    const res = await fetch(`${API_BASE}/media/upload?filename=${encodeURIComponent(file.name)}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': file.type || 'application/octet-stream',
+      },
+      body: file,
+    });
+    if (!res.ok) {
+      throw new Error(`Upload failed: ${res.status}`);
+    }
+    return await res.json();
   },
 
   async sendInternalMessage(payload: {
@@ -870,6 +916,11 @@ export const api = {
     text?: string;
     media_url?: string;
     media_type?: string;
+    reply_to_id?: string;
+    reply_to_sender?: string;
+    reply_to_text?: string;
+    reply_to_media_type?: string;
+    forwarded_from?: string;
   }): Promise<{ success: boolean; message: any }> {
     const isGeneral = payload.receiver_id === 'general';
     const tempMsg = {
@@ -881,8 +932,15 @@ export const api = {
       text: payload.text || '',
       mediaUrl: payload.media_url || '',
       mediaType: payload.media_type || '',
+      replyToId: payload.reply_to_id || '',
+      replyToSender: payload.reply_to_sender || '',
+      replyToText: payload.reply_to_text || '',
+      replyToMediaType: payload.reply_to_media_type || '',
+      forwardedFrom: payload.forwarded_from || '',
+      isEdited: false,
+      isPinned: false,
       isRead: false,
-      createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      createdAt: new Date().toISOString()
     };
 
     try {
@@ -958,6 +1016,78 @@ export const api = {
     }
   },
 
+  async updateInternalMessageMedia(messageId: string, mediaUrl: string, mediaType: string): Promise<{ success: boolean }> {
+    try {
+      const list = getLocalMessages();
+      const idx = list.findIndex(m => m.id === messageId);
+      if (idx !== -1) {
+        list[idx] = { ...list[idx], mediaUrl, mediaType };
+        localStorage.setItem(LOCAL_MESSAGES_KEY, JSON.stringify(list));
+      }
+    } catch {
+      // ignore storage errors
+    }
+    try {
+      const res = await fetch(`${API_BASE}/chat/internal/update-media`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message_id: messageId, media_url: mediaUrl, media_type: mediaType })
+      });
+      return await res.json();
+    } catch (e) {
+      console.warn('updateInternalMessageMedia remote error, locally updated:', e);
+      return { success: true };
+    }
+  },
+
+  async editInternalMessage(messageId: string, text: string): Promise<{ success: boolean }> {
+    try {
+      const list = getLocalMessages();
+      const idx = list.findIndex(m => m.id === messageId);
+      if (idx !== -1) {
+        list[idx] = { ...list[idx], text, isEdited: true };
+        localStorage.setItem(LOCAL_MESSAGES_KEY, JSON.stringify(list));
+      }
+    } catch {
+      // ignore storage errors
+    }
+    try {
+      const res = await fetch(`${API_BASE}/chat/internal/edit`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message_id: messageId, text })
+      });
+      return await res.json();
+    } catch (e) {
+      console.warn('editInternalMessage remote error:', e);
+      return { success: true };
+    }
+  },
+
+  async pinInternalMessage(messageId: string, isPinned: boolean): Promise<{ success: boolean }> {
+    try {
+      const list = getLocalMessages();
+      const idx = list.findIndex(m => m.id === messageId);
+      if (idx !== -1) {
+        list[idx] = { ...list[idx], isPinned };
+        localStorage.setItem(LOCAL_MESSAGES_KEY, JSON.stringify(list));
+      }
+    } catch {
+      // ignore storage errors
+    }
+    try {
+      const res = await fetch(`${API_BASE}/chat/internal/pin`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message_id: messageId, is_pinned: isPinned })
+      });
+      return await res.json();
+    } catch (e) {
+      console.warn('pinInternalMessage remote error:', e);
+      return { success: true };
+    }
+  },
+
   async clearInternalChatHistory(user1Id: string, user2Id: string): Promise<{ success: boolean }> {
     clearLocalChatHistory(user1Id, user2Id);
     try {
@@ -970,6 +1100,49 @@ export const api = {
     } catch (e) {
       console.warn('clearInternalChatHistory remote error, locally cleared:', e);
       return { success: true };
+    }
+  },
+
+  /** Stages saved in Tizim konstruktori (empty = use defaults) and deal counts per column. */
+  async getKanbanStages(industry: string): Promise<{
+    stages: { id: string; title: string; color: string; isWon: boolean }[];
+    dealCounts: Record<string, number>;
+    ok: boolean;
+  }> {
+    try {
+      const res = await fetch(`${API_BASE}/kanban/stages?industry=${encodeURIComponent(industry)}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      return { stages: data.stages || [], dealCounts: data.dealCounts || {}, ok: true };
+    } catch (e) {
+      console.warn('getKanbanStages error:', e);
+      return { stages: [], dealCounts: {}, ok: false };
+    }
+  },
+
+  async saveKanbanStages(
+    industry: string,
+    actorId: string,
+    stages: { id: string; title: string; color: string; isWon: boolean }[]
+  ): Promise<{ success: boolean; message: string }> {
+    try {
+      const res = await fetch(`${API_BASE}/kanban/stages`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          industry,
+          actor_id: actorId,
+          stages: stages.map(s => ({ id: s.id, title: s.title, color: s.color, is_won: s.isWon }))
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { success: false, message: data.detail || "Bosqichlarni saqlab bo'lmadi." };
+      }
+      return { success: true, message: data.message || 'Saqlandi' };
+    } catch (e) {
+      console.warn('saveKanbanStages error:', e);
+      return { success: false, message: "Server bilan aloqa yo'q. Qayta urinib ko'ring." };
     }
   },
 

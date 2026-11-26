@@ -148,7 +148,7 @@ export default function StaffView() {
       });
 
       if (res.success || res) {
-        showToast(`✓ ${fullName} ma'lumotlari muvaffaqiyatli tahrirlandi!`);
+        showToast(`${fullName} ma'lumotlari muvaffaqiyatli tahrirlandi!`);
         setIsEditModalOpen(false);
         await loadStaff();
       }
@@ -263,7 +263,7 @@ export default function StaffView() {
       );
 
       if (res.success) {
-        showToast(`✓ ${selectedStaff.name} uchun yangi rol (${matchedRole?.name || assignedRoleId}) va barcha dostuplar saqlandi!`);
+        showToast(`${selectedStaff.name} uchun yangi rol (${matchedRole?.name || assignedRoleId}) va barcha dostuplar saqlandi!`);
         await loadStaff();
       } else {
         showToast(res.message || "Saqlashda xatolik yuz berdi");
@@ -361,12 +361,12 @@ export default function StaffView() {
           </div>
         </div>
         {isSuperAdmin ? (
-          <span style={{ background: '#ecfdf5', color: '#059669', border: '1px solid #a7f3d0', padding: '5px 12px', borderRadius: '20px', fontSize: '12px', fontWeight: 400, display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+          <span className="staff-mode-badge is-admin" style={{ background: '#ecfdf5', color: '#059669', border: '1px solid #a7f3d0', padding: '5px 12px', borderRadius: '20px', fontSize: '12px', fontWeight: 400, display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
             <RiCheckLine size={13} />
             <span>Super Admin Rejimi Faol</span>
           </span>
         ) : (
-          <span style={{ background: '#fffbeb', color: '#b45309', border: '1px solid #fde68a', padding: '5px 12px', borderRadius: '20px', fontSize: '12px', fontWeight: 400, display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+          <span className="staff-mode-badge is-readonly" style={{ background: '#fffbeb', color: '#b45309', border: '1px solid #fde68a', padding: '5px 12px', borderRadius: '20px', fontSize: '12px', fontWeight: 400, display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
             <RiLock2Line size={13} />
             <span>Faqat ko'rish rejimi</span>
           </span>
@@ -480,6 +480,7 @@ export default function StaffView() {
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <button
                         onClick={() => openEditModal(selectedStaff)}
+                        className="staff-edit-btn"
                         style={{ background: '#E0F2FE', border: 'none', color: '#0284C7', padding: '6px 12px', borderRadius: '10px', cursor: 'pointer', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                       >
                         <RiEditLine size={14} />
@@ -487,7 +488,7 @@ export default function StaffView() {
                       </button>
                       <button
                         onClick={() => handleDeleteStaff(selectedStaff.id)}
-                        style={{ background: '#FEE2E2', border: 'none', color: '#DC2626', padding: '6px 12px', borderRadius: '10px', cursor: 'pointer', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                        className="staff-delete-btn" style={{ background: '#FEE2E2', border: 'none', color: '#DC2626', padding: '6px 12px', borderRadius: '10px', cursor: 'pointer', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                       >
                         <RiDeleteBinLine size={14} />
                         <span>O'chirish</span>

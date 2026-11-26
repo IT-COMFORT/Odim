@@ -290,7 +290,7 @@ export const SuperAdminAuditModal: React.FC<SuperAdminAuditModalProps> = ({
               ) : (
                 filteredStaffStats.map((staff, index) => {
                   const isExpanded = expandedStaffId === staff.staffId;
-                  const rankMedal = index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : `#${index + 1}`;
+                  const rankMedal = `#${index + 1}`;
 
                   return (
                     <div key={staff.staffId} className={`staff-analytics-card ${staff.totalSalesCount > 0 ? 'has-sales' : ''}`}>
@@ -490,19 +490,16 @@ export const SuperAdminAuditModal: React.FC<SuperAdminAuditModalProps> = ({
           )}
         </div>
 
-        {/* Footer info bar */}
+        {/* Footer: only the close button, shown when opened as a modal */}
+        {onClose && (
         <div className="superadmin-audit-footer">
-          <div className="footer-left">
-            <span>🛡️ Barcha harakatlar SQLite ma'lumotlar bazasida doimiy saqlanadi</span>
-          </div>
           <div className="footer-right">
-            {onClose && (
-              <button className="superadmin-footer-btn" onClick={onClose}>
-                Yopish
-              </button>
-            )}
+            <button className="superadmin-footer-btn" onClick={onClose}>
+              Yopish
+            </button>
           </div>
         </div>
+        )}
       </div>
   );
 

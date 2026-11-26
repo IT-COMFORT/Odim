@@ -30,6 +30,12 @@
   .app-layout {
     padding: 0;
   }
+
+  .main-content {
+    height: 100vh;
+    height: 100dvh;
+    margin: 0;
+  }
 }
 
 .mobile-overlay {

@@ -12,7 +12,12 @@ import {
   RiArrowRightSLine,
   RiScissors2Line,
   RiCustomerService2Line,
-  RiUserStarLine
+  RiUserStarLine,
+  RiCalendarCheckLine,
+  RiPhoneLine,
+  RiPriceTag3Line,
+  RiDeleteBinLine,
+  RiFileCopyLine
 } from 'react-icons/ri';
 import { useAuth } from '../context/AuthContext';
 import './CalendarView.css';
@@ -86,6 +91,31 @@ export const INITIAL_BOOKINGS: Booking[] = [
   }
 ];
 
+const UZ_MONTHS_SHORT = ['Yan', 'Fev', 'Mar', 'Apr', 'May', 'Iyun', 'Iyul', 'Avg', 'Sen', 'Okt', 'Noy', 'Dek'];
+const UZ_MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentyabr', 'oktyabr', 'noyabr', 'dekabr'];
+const UZ_WEEKDAYS = ['Yakshanba', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba'];
+
+function bookingDateParts(dateStr: string) {
+  const [y, m, d] = (dateStr || '').split('-').map(Number);
+  if (!y || !m || !d) return { day: '—', monthShort: '', long: dateStr || '', weekday: '' };
+  const dt = new Date(y, m - 1, d);
+  return {
+    day: String(d).padStart(2, '0'),
+    monthShort: UZ_MONTHS_SHORT[m - 1],
+    long: `${d}-${UZ_MONTHS[m - 1]}, ${y}`,
+    weekday: UZ_WEEKDAYS[dt.getDay()],
+  };
+}
+
+function bookingDuration(start: string, end: string) {
+  const toMin = (t: string) => { const [h, mm] = (t || '').split(':').map(Number); return (h || 0) * 60 + (mm || 0); };
+  const diff = toMin(end) - toMin(start);
+  if (diff <= 0) return '';
+  const h = Math.floor(diff / 60);
+  const m = diff % 60;
+  return [h ? `${h} soat` : '', m ? `${m} daqiqa` : ''].filter(Boolean).join(' ');
+}
+
 export default function CalendarView() {
   const { hasPermission } = useAuth();
   const [viewMode, setViewMode] = useState<'day' | 'week' | 'month'>('day');
@@ -121,6 +151,38 @@ export default function CalendarView() {
   const [price, setPrice] = useState('250,000 UZS');
   const [conflictError, setConflictError] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
+  const [isDeletingBooking, setIsDeletingBooking] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [copiedPhone, setCopiedPhone] = useState(false);
+
+  const handleDeleteBooking = async (id: string) => {
+    setIsDeletingBooking(true);
+    try {
+      await api.deleteBooking(id);
+      setBookings(prev => prev.filter(b => b.id !== id));
+      setSelectedBooking(null);
+      setDeleteConfirmOpen(false);
+      setToastMessage("Bron muvaffaqiyatli o'chirildi!");
+      setTimeout(() => setToastMessage(null), 3500);
+    } catch (err) {
+      console.error("Failed to delete booking:", err);
+      setBookings(prev => prev.filter(b => b.id !== id));
+      setSelectedBooking(null);
+      setDeleteConfirmOpen(false);
+      setToastMessage("Bron o'chirildi.");
+      setTimeout(() => setToastMessage(null), 3500);
+    } finally {
+      setIsDeletingBooking(false);
+    }
+  };
+
+  const handleCopyPhone = (phone: string) => {
+    if (!phone) return;
+    navigator.clipboard.writeText(phone);
+    setCopiedPhone(true);
+    setTimeout(() => setCopiedPhone(false), 2000);
+  };
 
   // Check booking conflict (same specialist, same date, overlapping time)
   const checkConflict = (specId: string, bDate: string, sTime: string, eTime: string): boolean => {
@@ -266,7 +328,8 @@ export default function CalendarView() {
                             style={{ borderLeftColor: spec.color }}
                             onClick={(e) => {
                               e.stopPropagation();
-                              alert(`Mijoz: ${b.clientName}\nXizmat: ${b.service}\nVaqt: ${b.startTime} - ${b.endTime}\nNarx: ${b.price}`);
+                              setSelectedBooking(b);
+                              setDeleteConfirmOpen(false);
                             }}
                           >
                             <div className="bc-time-badge">
@@ -300,7 +363,15 @@ export default function CalendarView() {
               <div className="week-col-content">
                 {idx === 1 ? (
                   bookings.map(b => (
-                    <div key={b.id} className="week-booking-chip">
+                    <div
+                      key={b.id}
+                      className="week-booking-chip"
+                      onClick={() => {
+                        setSelectedBooking(b);
+                        setDeleteConfirmOpen(false);
+                      }}
+                      style={{ cursor: 'pointer' }}
+                    >
                       <span className="wbc-time">{b.startTime}</span>
                       <span className="wbc-title">{b.clientName} - {b.service}</span>
                     </div>
@@ -444,6 +515,172 @@ export default function CalendarView() {
               <button className="cal-btn-cancel" onClick={() => setIsModalOpen(false)}>Bekor qilish</button>
               <button className="cal-btn-submit" onClick={handleCreateBooking}>Bronni tasdiqlash</button>
             </div>
+          </div>
+        </div>
+      )}
+      {/* BOOKING DETAILS POP-UP MODAL */}
+      {selectedBooking && (
+        <div className="cal-modal-overlay" onClick={() => setSelectedBooking(null)}>
+          <div className="cal-modal-card cal-detail-modal" onClick={(e) => e.stopPropagation()}>
+            {(() => {
+              const spec = SPECIALISTS.find(s => s.id === selectedBooking.specialistId);
+              const dp = bookingDateParts(selectedBooking.date);
+              const duration = bookingDuration(selectedBooking.startTime, selectedBooking.endTime);
+              const status = selectedBooking.status || 'confirmed';
+              const statusLabel = status === 'completed' ? 'Bajarildi' : status === 'pending' ? 'Kutilmoqda' : 'Tasdiqlangan';
+              const initials = (selectedBooking.clientName || '?')
+                .split(' ')
+                .filter(Boolean)
+                .slice(0, 2)
+                .map(w => w.charAt(0).toUpperCase())
+                .join('');
+              return (
+                <>
+                  {/* Ticket header: date tile + service + time */}
+                  <div className="bk-head">
+                    <div className="bk-date-tile">
+                      <span className="bk-date-month">{dp.monthShort}</span>
+                      <span className="bk-date-day">{dp.day}</span>
+                    </div>
+                    <div className="bk-head-text">
+                      <span className="bk-eyebrow">Bron tafsilotlari</span>
+                      <h3 className="bk-title">{selectedBooking.service || 'Xizmat'}</h3>
+                      <span className="bk-time">
+                        <RiTimeLine size={14} />
+                        {selectedBooking.startTime} – {selectedBooking.endTime}
+                        {duration && <span className="bk-dot">·</span>}
+                        {duration}
+                      </span>
+                    </div>
+                    <button
+                      className="bk-close"
+                      onClick={() => setSelectedBooking(null)}
+                      title="Yopish"
+                    >
+                      <RiCloseLine size={18} />
+                    </button>
+                  </div>
+
+                  <div className="cal-m-body cal-detail-body">
+                    {/* Client card */}
+                    <div className="bk-client">
+                      <div className="bk-client-avatar">{initials}</div>
+                      <div className="bk-client-text">
+                        <span className="bk-client-name">{selectedBooking.clientName}</span>
+                        <span className="bk-client-phone">
+                          {selectedBooking.clientPhone || 'Telefon kiritilmagan'}
+                        </span>
+                      </div>
+                      {selectedBooking.clientPhone && (
+                        <div className="bk-client-actions">
+                          <button
+                            type="button"
+                            className="bk-icon-btn"
+                            onClick={() => handleCopyPhone(selectedBooking.clientPhone)}
+                            title={copiedPhone ? 'Nusxalandi!' : 'Raqamdan nusxa olish'}
+                          >
+                            {copiedPhone ? <RiCheckLine size={16} /> : <RiFileCopyLine size={16} />}
+                          </button>
+                          <a
+                            href={`tel:${selectedBooking.clientPhone}`}
+                            className="bk-icon-btn bk-call-btn"
+                            title="Qo'ng'iroq qilish"
+                          >
+                            <RiPhoneLine size={16} />
+                          </a>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Key / value list */}
+                    <dl className="bk-list">
+                      <div className="bk-row">
+                        <dt>Mutaxassis</dt>
+                        <dd>
+                          {spec ? spec.name : "Noma'lum"}
+                          {spec && <span className="bk-row-sub">{spec.role}</span>}
+                        </dd>
+                      </div>
+                      <div className="bk-row">
+                        <dt>Sana</dt>
+                        <dd>
+                          {dp.long}
+                          {dp.weekday && <span className="bk-row-sub">{dp.weekday}</span>}
+                        </dd>
+                      </div>
+                      <div className="bk-row">
+                        <dt>Narx</dt>
+                        <dd className="bk-price">{selectedBooking.price || 'Bepul'}</dd>
+                      </div>
+                      <div className="bk-row">
+                        <dt>Holat</dt>
+                        <dd>
+                          <span className={`bk-status status-${status}`}>
+                            <span className="bk-status-dot" />
+                            {statusLabel}
+                          </span>
+                        </dd>
+                      </div>
+                    </dl>
+
+                    {selectedBooking.notes && (
+                      <div className="bk-notes">
+                        <span className="bk-notes-label">Izoh</span>
+                        <p>{selectedBooking.notes}</p>
+                      </div>
+                    )}
+
+              {deleteConfirmOpen && (
+                <div className="cal-del-confirm-box">
+                  <div className="cd-warn-content">
+                    <RiAlertLine size={18} className="warn-icon" />
+                    <span>Ushbu bronni haqiqatan ham o'chirmoqchimisiz?</span>
+                  </div>
+                  <div className="cd-warn-actions">
+                    <button
+                      type="button"
+                      className="cal-warn-cancel-btn"
+                      disabled={isDeletingBooking}
+                      onClick={() => setDeleteConfirmOpen(false)}
+                    >
+                      Bekor qilish
+                    </button>
+                    <button
+                      type="button"
+                      className="cal-warn-delete-btn"
+                      disabled={isDeletingBooking}
+                      onClick={() => handleDeleteBooking(selectedBooking.id)}
+                    >
+                      {isDeletingBooking ? "O'chirilmoqda..." : "Ha, o'chirilsin"}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="cal-m-footer cal-detail-footer">
+              {!deleteConfirmOpen ? (
+                <button
+                  type="button"
+                  className="cal-detail-del-btn"
+                  onClick={() => setDeleteConfirmOpen(true)}
+                >
+                  <RiDeleteBinLine size={16} />
+                  <span>Bronni o'chirish</span>
+                </button>
+              ) : <div />}
+
+              <button
+                type="button"
+                className="cal-btn-submit"
+                onClick={() => setSelectedBooking(null)}
+              >
+                Yopish
+              </button>
+            </div>
+                </>
+              );
+            })()}
           </div>
         </div>
       )}

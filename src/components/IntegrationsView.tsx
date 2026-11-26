@@ -191,7 +191,7 @@ export default function IntegrationsView() {
       });
       const data = await resp.json();
       if (data.success) {
-        showToast("🎉 Instagram Direct'dan yangi test xabar 'Chat' bo'limiga yuborildi!", 'success');
+        showToast("Instagram Direct'dan yangi test xabar 'Chat' bo'limiga yuborildi!", 'success');
       }
     } catch {
       showToast("Test xabar yuborishda xatolik yuz berdi", 'error');
@@ -371,54 +371,34 @@ export default function IntegrationsView() {
       {/* 2. STATS OVERVIEW CARDS */}
       <div className="integ-stats-grid">
         <div className="integ-stat-card">
-          <div className="integ-stat-icon-wrap" style={{ background: 'rgba(59, 130, 246, 0.12)', color: '#2563EB' }}>
-            <RiSignalTowerLine size={24} />
-          </div>
-          <div className="integ-stat-content">
-            <span className="integ-stat-label">Ulangan Kanallar</span>
-            <div className="integ-stat-val-row">
-              <span className="integ-stat-value">{stats.connectedChannels} ta</span>
-              <span className="integ-stat-sub">/ 4 umumiy</span>
-            </div>
+          <span className="integ-stat-label"><RiSignalTowerLine size={15} />Ulangan kanallar</span>
+          <div className="integ-stat-val-row">
+            <span className="integ-stat-value">{stats.connectedChannels}</span>
+            <span className="integ-stat-sub">/ {integrations.length}</span>
           </div>
         </div>
 
         <div className="integ-stat-card">
-          <div className="integ-stat-icon-wrap" style={{ background: 'rgba(16, 185, 129, 0.12)', color: '#059669' }}>
-            <RiChat1Line size={24} />
-          </div>
-          <div className="integ-stat-content">
-            <span className="integ-stat-label">Qabul qilingan xabarlar</span>
-            <div className="integ-stat-val-row">
-              <span className="integ-stat-value">{stats.totalMessages.toLocaleString()}</span>
-              <span className="integ-stat-sub">barcha kanallardan</span>
-            </div>
+          <span className="integ-stat-label"><RiChat1Line size={15} />Qabul qilingan xabarlar</span>
+          <div className="integ-stat-val-row">
+            <span className="integ-stat-value">{stats.totalMessages.toLocaleString()}</span>
+            <span className="integ-stat-sub">barcha kanallardan</span>
           </div>
         </div>
 
         <div className="integ-stat-card">
-          <div className="integ-stat-icon-wrap" style={{ background: 'rgba(245, 158, 11, 0.12)', color: '#D97706' }}>
-            <RiUserAddLine size={24} />
-          </div>
-          <div className="integ-stat-content">
-            <span className="integ-stat-label">Avtomatik Yaratilgan Lidlar</span>
-            <div className="integ-stat-val-row">
-              <span className="integ-stat-value">{stats.totalLeads} ta</span>
-              <span className="integ-stat-sub">Kanbanga tushdi</span>
-            </div>
+          <span className="integ-stat-label"><RiUserAddLine size={15} />Avtomatik lidlar</span>
+          <div className="integ-stat-val-row">
+            <span className="integ-stat-value">{stats.totalLeads}</span>
+            <span className="integ-stat-sub">Kanbanga tushdi</span>
           </div>
         </div>
 
         <div className="integ-stat-card">
-          <div className="integ-stat-icon-wrap" style={{ background: 'rgba(99, 102, 241, 0.12)', color: '#4F46E5' }}>
-            <RiFlashlightLine size={24} />
-          </div>
-          <div className="integ-stat-content">
-            <span className="integ-stat-label">O'rtacha Server Ping</span>
-            <div className="integ-stat-val-row">
-              <span className="integ-stat-value">{stats.avgLatency} ms</span>
-              <span className="integ-stat-sub">barqaror aloqa</span>
-            </div>
+          <span className="integ-stat-label"><RiFlashlightLine size={15} />O'rtacha ping</span>
+          <div className="integ-stat-val-row">
+            <span className="integ-stat-value">{stats.avgLatency}</span>
+            <span className="integ-stat-sub">ms</span>
           </div>
         </div>
       </div>
@@ -473,61 +453,56 @@ export default function IntegrationsView() {
               <div className="integ-card-header">
                 <div className="integ-card-brand-left">
                   <div className="integ-brand-icon-box">
-                    <Icon size={26} />
+                    <Icon size={20} />
                   </div>
-                  <div>
+                  <div className="integ-card-titles">
                     <h3 className="integ-card-title">{item.name}</h3>
                     <span className="integ-provider-sub">
-                      {item.config?.bot_username || item.config?.account_username || item.config?.page_name || 'Kanal sozlanmagan'}
+                      <span className={`integ-status-dot ${item.isActive ? 'status-active' : 'status-inactive'}`} />
+                      {item.isActive ? 'Ulangan' : "O'chirilgan"}
+                      <span className="integ-sub-sep">·</span>
+                      {item.config?.bot_username || item.config?.account_username || item.config?.page_name || 'Sozlanmagan'}
                     </span>
                   </div>
                 </div>
 
-                <div className="integ-card-actions-top">
-                  <span className={`integ-status-pill ${item.isActive ? 'status-active' : 'status-inactive'}`}>
-                    <span className="integ-status-dot" />
-                    {item.isActive ? 'Ulangan' : "O'chirilgan"}
-                  </span>
-                  <label className="integ-toggle-switch" title={item.isActive ? "O'chirish" : "Yoqish"}>
-                    <input
-                      type="checkbox"
-                      checked={item.isActive}
-                      onChange={(e) => handleToggleActive(item.id, e as any)}
-                    />
-                    <span className="integ-toggle-slider" />
-                  </label>
-                </div>
+                <label className="integ-toggle-switch" title={item.isActive ? "O'chirish" : "Yoqish"}>
+                  <input
+                    type="checkbox"
+                    checked={item.isActive}
+                    onChange={(e) => handleToggleActive(item.id, e as any)}
+                  />
+                  <span className="integ-toggle-slider" />
+                </label>
               </div>
 
-              {/* Card Body: Description & Feature Pills */}
+              {/* Card Body: Description & Features */}
               <p className="integ-card-desc">{info.subtitle}</p>
 
-              <div className="integ-feature-tags">
+              <ul className="integ-feature-list">
                 {info.features.map((feat, idx) => (
-                  <span key={idx} className="integ-feature-chip">
-                    <RiCheckLine size={13} />
+                  <li key={idx}>
+                    <RiCheckLine size={14} />
                     <span>{feat}</span>
-                  </span>
+                  </li>
                 ))}
-              </div>
+              </ul>
 
               {/* Card Channel Metrics */}
-              <div className="integ-card-metrics-box">
-                <div className="integ-card-metric-col">
-                  <span className="integ-card-metric-num">{item.stats?.totalMessages?.toLocaleString() || 0}</span>
-                  <span className="integ-card-metric-title">Xabarlar</span>
+              <dl className="integ-card-metrics">
+                <div>
+                  <dt>Xabarlar</dt>
+                  <dd>{item.stats?.totalMessages?.toLocaleString() || 0}</dd>
                 </div>
-                <div className="integ-card-metric-divider" />
-                <div className="integ-card-metric-col">
-                  <span className="integ-card-metric-num">{item.stats?.leadsGenerated || 0}</span>
-                  <span className="integ-card-metric-title">Yangi Lidlar</span>
+                <div>
+                  <dt>Yangi lidlar</dt>
+                  <dd>{item.stats?.leadsGenerated || 0}</dd>
                 </div>
-                <div className="integ-card-metric-divider" />
-                <div className="integ-card-metric-col">
-                  <span className="integ-card-metric-num">{item.stats?.latencyMs ? `${item.stats.latencyMs}ms` : '--'}</span>
-                  <span className="integ-card-metric-title">Ping</span>
+                <div>
+                  <dt>Ping</dt>
+                  <dd>{item.stats?.latencyMs ? `${item.stats.latencyMs} ms` : '—'}</dd>
                 </div>
-              </div>
+              </dl>
 
               {/* Card Footer Actions */}
               <div className="integ-card-footer">
@@ -537,7 +512,7 @@ export default function IntegrationsView() {
                   disabled={isTestingThis || !item.isActive}
                   onClick={(e) => handleTestPing(item.id, e)}
                 >
-                  <RiShieldCheckLine size={16} className={isTestingThis ? 'integ-spin' : ''} />
+                  <RiShieldCheckLine size={15} className={isTestingThis ? 'integ-spin' : ''} />
                   <span>{isTestingThis ? 'Tekshirilmoqda...' : 'Ulanishni tekshirish'}</span>
                 </button>
 
@@ -546,7 +521,7 @@ export default function IntegrationsView() {
                   className="integ-config-btn"
                   onClick={() => openConfigModal(item)}
                 >
-                  <RiSettings3Line size={16} />
+                  <RiSettings3Line size={15} />
                   <span>Sozlash</span>
                 </button>
               </div>
@@ -558,44 +533,34 @@ export default function IntegrationsView() {
       {/* 5. ARCHITECTURE WORKFLOW GUIDE */}
       <div className="integ-guide-card">
         <div className="integ-guide-header">
-          <div className="integ-guide-badge">Qanday ishlaydi?</div>
-          <h3>Ijtimoiy Tarmoqlar va Odim CRM Ma'lumotlar Oqimi</h3>
+          <h3>Qanday ishlaydi</h3>
           <p>
-            Mijoz Telegram, Instagram yoki Facebook orqali murojaat qilganida xabar soniyaning ichida CRM ga uzatiladi:
+            Mijoz Telegram, Instagram yoki Facebook orqali yozganda xabar bir necha soniyada CRM ga tushadi.
           </p>
         </div>
 
-        <div className="integ-flow-steps">
-          <div className="integ-flow-step">
-            <div className="integ-flow-number">1</div>
+        <ol className="integ-flow-steps">
+          <li className="integ-flow-step">
+            <span className="integ-flow-number">1</span>
             <h4>Mijoz murojaati</h4>
             <p>Mijoz Telegram botga yozadi, Instagram Direct orqali so'rov jo'natadi yoki Facebook Lead formasini to'ldiradi.</p>
-          </div>
-
-          <div className="integ-flow-arrow">→</div>
-
-          <div className="integ-flow-step">
-            <div className="integ-flow-number">2</div>
-            <h4>Cloudflare & Webhook</h4>
+          </li>
+          <li className="integ-flow-step">
+            <span className="integ-flow-number">2</span>
+            <h4>Webhook</h4>
             <p>Meta va Telegram API serverimizdagi xavfsiz Webhook manziliga xabarni va mijoz ma'lumotlarini yetkazadi.</p>
-          </div>
-
-          <div className="integ-flow-arrow">→</div>
-
-          <div className="integ-flow-step">
-            <div className="integ-flow-number">3</div>
-            <h4>Yagona Inbox & Real-time</h4>
-            <p>Socket.io orqali 'Yagona Inbox'da darhol bildirishnoma ko'rinadi va operatorlar mijozga real vaqtda javob qaytaradi.</p>
-          </div>
-
-          <div className="integ-flow-arrow">→</div>
-
-          <div className="integ-flow-step">
-            <div className="integ-flow-number">4</div>
-            <h4>Avto-Bitim (Kanban)</h4>
-            <p>Tizim yangi mijoz kartochkasini yaratib, avtomatik tarzda tegishli soha bo'yicha '#1-bosqich (Lid keldi)'ga qo'shadi.</p>
-          </div>
-        </div>
+          </li>
+          <li className="integ-flow-step">
+            <span className="integ-flow-number">3</span>
+            <h4>Yagona Inbox</h4>
+            <p>Xabar Yagona Inbox'da darhol ko'rinadi va operatorlar mijozga real vaqtda javob qaytaradi.</p>
+          </li>
+          <li className="integ-flow-step">
+            <span className="integ-flow-number">4</span>
+            <h4>Bitim (Kanban)</h4>
+            <p>Tizim yangi mijoz kartochkasini yaratib, uni avtomatik ravishda «Lid keldi» bosqichiga qo'shadi.</p>
+          </li>
+        </ol>
       </div>
 
       {/* 6. CONFIGURATION MODAL */}

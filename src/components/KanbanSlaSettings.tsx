@@ -109,7 +109,7 @@ export default function KanbanSlaSettings() {
 
       const ok = await api.updateKanbanSla(payload);
       if (ok) {
-        showToast("✓ Kanban SLA vaqtlari muvaffaqiyatli saqlandi!");
+        showToast("Kanban SLA vaqtlari muvaffaqiyatli saqlandi!");
         // Reload to sync
         await loadData(selectedIndustry);
       } else {

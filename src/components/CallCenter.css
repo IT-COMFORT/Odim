@@ -932,60 +932,6 @@
   color: #94a3b8;
 }
 
-.audio-player-mock {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 14px;
-  padding: 12px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.audio-icon-wrap {
-  color: #2563eb;
-}
-
-.audio-info {
-  flex: 1;
-}
-
-.audio-title {
-  font-size: 12px;
-  font-weight: 400;
-  color: #334155;
-  display: block;
-  margin-bottom: 6px;
-}
-
-.audio-progress-bar {
-  height: 4px;
-  background: #e2e8f0;
-  border-radius: 4px;
-  overflow: hidden;
-}
-
-.audio-fill {
-  height: 100%;
-  background: #191919;
-  border-radius: 4px;
-}
-
-.play-mini-btn {
-  background: none;
-  border: none;
-  color: #191919;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  padding: 4px;
-  transition: transform 0.15s;
-}
-
-.play-mini-btn:hover {
-  transform: scale(1.1);
-}
-
 .info-row {
   display: flex;
   justify-content: space-between;
@@ -1315,10 +1261,6 @@
   height: 100%;
 }
 
-.play-mini-btn.playing {
-  color: #ef4444;
-}
-
 /* Modals */
 .telephony-modal-backdrop {
   position: fixed;
@@ -1538,3 +1480,236 @@
   transform: translateY(-1px);
 }
 
+
+/* ==========================================================
+   ONE-CONTAINER LAYOUT (.cc-shell)
+   The three panels share one card whose edges line up with the TopBar.
+   ========================================================== */
+.call-center-container {
+  padding: 0 16px 16px;
+}
+
+.call-center-grid.cc-shell {
+  grid-template-columns: 300px minmax(0, 1fr) 340px;
+  gap: 0;
+  background: #FFFFFF;
+  border: 1px solid #E6E8EC;
+  border-radius: 24px;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.03);
+}
+
+.cc-shell > .dialpad-card,
+.cc-shell > .call-history-card,
+.cc-shell > .client-card-panel {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  min-height: 0;
+}
+
+.cc-shell > * + * {
+  border-left: 1px solid #EEF0F3 !important;
+}
+
+/* Same header height in every column so the divider lines up */
+.cc-shell .panel-header {
+  flex: none;
+  height: 68px;
+  padding: 0 20px;
+  box-sizing: border-box;
+  gap: 12px;
+  border-bottom: 1px solid #EEF0F3;
+}
+
+.cc-shell .panel-title-wrap h3 {
+  font-size: 16px;
+  font-weight: 500;
+  color: #191919;
+  white-space: nowrap;
+}
+
+.cc-shell .panel-icon-wrap.client {
+  background: #F1F3F6;
+  color: #191919;
+}
+
+/* Dialer column */
+.cc-shell .caller-id-bar { padding: 16px 20px 4px; }
+.cc-shell .dial-display { padding: 12px 20px 4px; }
+.cc-shell .keypad-grid { padding: 12px 20px; }
+.cc-shell .dial-action-wrap { padding: 8px 20px 20px; }
+.cc-shell .main-dial-call-btn { margin-bottom: 0; }
+.cc-shell .dial-display-actions { right: 30px; }
+
+.cc-shell .dial-input {
+  padding-left: 44px !important;
+  padding-right: 44px !important;
+}
+
+/* History column */
+.cc-shell .history-filters { flex: none; }
+.cc-shell .filter-chip { padding: 7px 14px; font-size: 13px; }
+.cc-shell .search-bar-wrap { padding: 14px 20px 10px; }
+.cc-shell .history-list { padding: 0 12px 12px; }
+.cc-shell .call-time,
+.cc-shell .call-duration { white-space: nowrap; }
+.cc-shell .history-top,
+.cc-shell .history-bottom { gap: 12px; }
+
+/* Client column */
+.cc-shell > .client-card-panel { display: flex; flex-direction: column; }
+.cc-shell .client-detail-card,
+.cc-shell .empty-client-card {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 20px;
+}
+
+.cc-shell .section-title {
+  font-size: 12px;
+  text-transform: none;
+  letter-spacing: 0;
+  color: #64748B;
+}
+
+@media (max-width: 1200px) {
+  .call-center-grid.cc-shell { grid-template-columns: 300px minmax(0, 1fr); }
+}
+
+@media (max-width: 800px) {
+  .call-center-grid.cc-shell { grid-template-columns: 1fr; }
+  .cc-shell > * + * { border-left: 0 !important; border-top: 1px solid #EEF0F3; }
+}
+
+/* Dark */
+[data-theme="dark"] .call-center-grid.cc-shell,
+body.dark .call-center-grid.cc-shell {
+  background: #1C1C1E;
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+[data-theme="dark"] .cc-shell > .dialpad-card,
+body.dark .cc-shell > .dialpad-card,
+[data-theme="dark"] .cc-shell > .call-history-card,
+body.dark .cc-shell > .call-history-card,
+[data-theme="dark"] .cc-shell > .client-card-panel,
+body.dark .cc-shell > .client-card-panel,
+[data-theme="dark"] .cc-shell .client-detail-card,
+body.dark .cc-shell .client-detail-card {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+[data-theme="dark"] .cc-shell > * + *,
+body.dark .cc-shell > * + * {
+  border-left: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+[data-theme="dark"] .cc-shell .panel-header,
+body.dark .cc-shell .panel-header {
+  border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+[data-theme="dark"] .cc-shell .panel-icon-wrap.client,
+body.dark .cc-shell .panel-icon-wrap.client {
+  background: #2C2C2E;
+  color: #F2F2F4;
+}
+
+[data-theme="dark"] .cc-shell .section-title,
+body.dark .cc-shell .section-title {
+  color: #98989D !important;
+}
+
+/* Search + filter chips share one row; chips wrap below on narrow screens */
+.cc-shell .search-bar-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.cc-shell .search-bar-inner {
+  flex: 1 1 220px;
+  width: auto;
+  height: 42px;
+}
+
+.cc-shell .client-actions-strip { margin-bottom: 20px; }
+
+.cc-shell .card-action-btn {
+  height: 42px;
+  padding: 0 14px;
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+
+/* Narrower laptop screens: slimmer side columns, compact history rows */
+@media (max-width: 1440px) {
+  .call-center-grid.cc-shell { grid-template-columns: 270px minmax(0, 1fr) 300px; }
+}
+
+@media (max-width: 1200px) {
+  .call-center-grid.cc-shell { grid-template-columns: 280px minmax(0, 1fr); }
+}
+
+.cc-shell > .call-history-card { container-type: inline-size; }
+
+.cc-shell .history-filters {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.cc-shell .client-phone {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.cc-shell .history-actions { flex: none; }
+
+@container (max-width: 560px) {
+  .cc-shell .auto-task-btn span,
+  .cc-shell .task-assigned-badge span { display: none; }
+  .cc-shell .auto-task-btn { padding: 0; width: 32px; height: 32px; justify-content: center; }
+  .cc-shell .task-assigned-badge { padding: 0; width: 32px; height: 32px; justify-content: center; }
+  .cc-shell .history-item { gap: 10px; padding: 12px; }
+}
+
+.cc-shell .card-action-btn { min-width: 0; }
+.cc-shell .add-caller-id-link { white-space: nowrap; }
+
+.cc-shell .section-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cc-shell .section-count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #F1F3F6;
+  color: #191919;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+
+[data-theme="dark"] .cc-shell .section-count,
+body.dark .cc-shell .section-count {
+  background: #2C2C2E;
+  color: #F2F2F4;
+}

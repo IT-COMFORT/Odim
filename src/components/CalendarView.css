@@ -568,11 +568,580 @@
   border-radius: 29px;
   color: #ffffff;
   font-size: 0.85rem;
-  font-weight: 400;
+  font-weight: 500;
   cursor: pointer;
   box-shadow: 0 4px 12px rgba(25, 25, 25, 0.2);
+  transition: all 0.2s;
 }
 
 .cal-btn-submit:hover {
   background: #2d3748;
+  transform: translateY(-1px);
+}
+
+/* ---------------- BOOKING DETAILS POP-UP MODAL ----------------
+   Same frame as the "Yangi bron qilish" modal: plain header icon,
+   regular-weight labels, neutral colours, pill buttons. No blue. */
+.cal-detail-modal {
+  width: 500px;
+  max-width: 92vw;
+}
+
+.cmh-detail-subtitle {
+  font-size: 0.8rem;
+  color: #64748b;
+  display: block;
+  margin-top: 2px;
+}
+
+.cal-detail-body {
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  background: #ffffff;
+}
+
+/* Specialist row */
+.cal-detail-spec-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.cal-spec-avatar-badge {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #f1f5f9;
+  color: #191919;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 500;
+  font-size: 1rem;
+  flex-shrink: 0;
+}
+
+.cal-spec-details {
+  flex: 1;
+  min-width: 0;
+}
+
+.cal-spec-role-chip {
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: #64748b;
+  display: block;
+  margin-bottom: 1px;
+}
+
+.cal-spec-fullname {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 500;
+  color: #0f172a;
+}
+
+.cal-spec-subrole {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #64748b;
+}
+
+.cal-detail-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0.3rem 0.75rem;
+  border-radius: 29px;
+  font-size: 0.78rem;
+  font-weight: 400;
+  flex-shrink: 0;
+  background: #f1f5f9;
+  color: #334155;
+  border: none;
+}
+
+.cal-detail-status-pill .status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #94a3b8;
+}
+
+.cal-detail-status-pill.status-confirmed .status-dot { background: #16a34a; }
+.cal-detail-status-pill.status-pending .status-dot { background: #d97706; }
+.cal-detail-status-pill.status-completed .status-dot { background: #191919; }
+
+/* Details: plain label / value pairs, no boxes */
+.cal-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  column-gap: 1.5rem;
+  row-gap: 1.1rem;
+}
+
+.cal-detail-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cd-item-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: #64748b;
+}
+
+.cd-item-label svg {
+  color: #94a3b8;
+}
+
+.cd-item-value {
+  font-size: 0.9rem;
+  color: #0f172a;
+  font-weight: 400;
+  word-break: break-word;
+}
+
+.cd-item-value.bold {
+  font-weight: 500;
+}
+
+.cd-price-highlight {
+  font-weight: 500;
+  color: #0f172a;
+}
+
+.cd-phone-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cd-phone-link {
+  color: #0f172a;
+  text-decoration: none;
+}
+
+.cd-phone-link:hover {
+  text-decoration: underline;
+}
+
+.cd-copy-btn {
+  background: transparent;
+  border: 1px solid #cbd5e1;
+  border-radius: 29px;
+  padding: 2px 9px;
+  font-size: 0.72rem;
+  color: #475569;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: background-color 0.15s;
+}
+
+.cd-copy-btn:hover {
+  background: #f1f5f9;
+}
+
+.cd-empty-val {
+  color: #94a3b8;
+  font-size: 0.85rem;
+}
+
+.cal-detail-notes-card {
+  background: #f8fafc;
+  border-radius: 12px;
+  padding: 0.85rem 1rem;
+}
+
+.cal-detail-notes-card .notes-heading {
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: #64748b;
+  display: block;
+  margin-bottom: 4px;
+}
+
+.cal-detail-notes-card p {
+  margin: 0;
+  font-size: 0.875rem;
+  color: #0f172a;
+  line-height: 1.45;
+}
+
+/* Delete confirmation box */
+.cal-del-confirm-box {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 12px;
+  padding: 0.85rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: modalPop 0.2s ease-out;
+}
+
+.cd-warn-content {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: #b91c1c;
+}
+
+.cd-warn-content .warn-icon {
+  flex-shrink: 0;
+  color: #dc2626;
+}
+
+.cd-warn-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.cal-warn-cancel-btn {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 29px;
+  padding: 0.45rem 1rem;
+  font-size: 0.8rem;
+  color: #475569;
+  cursor: pointer;
+}
+
+.cal-warn-cancel-btn:hover {
+  background: #f1f5f9;
+}
+
+.cal-warn-delete-btn {
+  background: #dc2626;
+  border: none;
+  border-radius: 29px;
+  padding: 0.45rem 1.1rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.cal-warn-delete-btn:hover {
+  background: #b91c1c;
+}
+
+/* Detail Modal Footer — same as the booking modal footer */
+.cal-detail-footer {
+  justify-content: space-between;
+}
+
+.cal-detail-del-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0.6rem 1.15rem;
+  background: transparent;
+  border: 1px solid #cbd5e1;
+  color: #dc2626;
+  border-radius: 29px;
+  font-size: 0.85rem;
+  font-weight: 400;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
+.cal-detail-del-btn:hover {
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+
+/* ---------------- BOOKING DETAILS — TICKET LAYOUT ---------------- */
+.bk-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 1.35rem 1.5rem 1.1rem;
+  position: relative;
+}
+
+.bk-date-tile {
+  width: 56px;
+  height: 60px;
+  border-radius: 14px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.bk-date-month {
+  width: 100%;
+  text-align: center;
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  color: #ffffff;
+  background: #191919;
+  padding: 3px 0;
+}
+
+.bk-date-day {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  font-size: 1.35rem;
+  font-weight: 500;
+  color: #0f172a;
+  line-height: 1;
+}
+
+.bk-head-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+  padding-right: 28px;
+}
+
+.bk-eyebrow {
+  font-size: 0.75rem;
+  color: #94a3b8;
+}
+
+.bk-title {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 500;
+  color: #0f172a;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.bk-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.82rem;
+  color: #475569;
+}
+
+.bk-time svg {
+  color: #94a3b8;
+}
+
+.bk-dot {
+  color: #cbd5e1;
+}
+
+.bk-close {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: none;
+  background: #f1f5f9;
+  color: #475569;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.bk-close:hover {
+  background: #e2e8f0;
+}
+
+.cal-detail-modal .cal-detail-body {
+  padding: 0 1.5rem 1.5rem;
+  gap: 1rem;
+}
+
+/* Client card */
+.bk-client {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0.85rem 0.9rem;
+  border-radius: 14px;
+  background: #f8fafc;
+}
+
+.bk-client-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #191919;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.85rem;
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
+.bk-client-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.bk-client-name {
+  font-size: 0.95rem;
+  font-weight: 500;
+  color: #0f172a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bk-client-phone {
+  font-size: 0.82rem;
+  color: #64748b;
+}
+
+.bk-client-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.bk-icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #334155;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
+.bk-icon-btn:hover {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+}
+
+.bk-call-btn {
+  background: #191919;
+  border-color: #191919;
+  color: #ffffff;
+}
+
+.bk-call-btn:hover {
+  background: #2d3748;
+  border-color: #2d3748;
+}
+
+/* Key / value list */
+.bk-list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.bk-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0.7rem 0.1rem;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.bk-row:last-child {
+  border-bottom: none;
+}
+
+.bk-row dt {
+  font-size: 0.85rem;
+  color: #64748b;
+  flex-shrink: 0;
+}
+
+.bk-row dd {
+  margin: 0;
+  font-size: 0.88rem;
+  color: #0f172a;
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.bk-row-sub {
+  font-size: 0.76rem;
+  color: #94a3b8;
+}
+
+.bk-price {
+  font-weight: 500;
+}
+
+.bk-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  color: #0f172a;
+}
+
+.bk-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #16a34a;
+}
+
+.bk-status.status-pending .bk-status-dot { background: #d97706; }
+.bk-status.status-completed .bk-status-dot { background: #191919; }
+
+.bk-notes {
+  border-left: 2px solid #e2e8f0;
+  padding: 0.1rem 0 0.1rem 0.85rem;
+}
+
+.bk-notes-label {
+  display: block;
+  font-size: 0.76rem;
+  color: #94a3b8;
+  margin-bottom: 2px;
+}
+
+.bk-notes p {
+  margin: 0;
+  font-size: 0.875rem;
+  color: #334155;
+  line-height: 1.45;
 }

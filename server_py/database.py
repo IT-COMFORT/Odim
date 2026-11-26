@@ -238,8 +238,34 @@ def init_db():
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )
     ''')
+    for col_def in [
+        "reply_to_id TEXT DEFAULT ''",
+        "reply_to_sender TEXT DEFAULT ''",
+        "reply_to_text TEXT DEFAULT ''",
+        "reply_to_media_type TEXT DEFAULT ''",
+        "forwarded_from TEXT DEFAULT ''",
+        "is_edited INTEGER DEFAULT 0",
+        "is_pinned INTEGER DEFAULT 0",
+    ]:
+        try:
+            cursor.execute(f"ALTER TABLE internal_messages ADD COLUMN {col_def}")
+        except Exception:
+            pass
 
     # 9. Kanban Stage SLA Configuration Table
+    cursor.execute('''
+    CREATE TABLE IF NOT EXISTS kanban_stages (
+        industry TEXT NOT NULL,
+        id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        color TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        is_won INTEGER DEFAULT 0,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (industry, id)
+    )
+    ''')
+
     cursor.execute('''
     CREATE TABLE IF NOT EXISTS kanban_stage_sla (
         id TEXT PRIMARY KEY,

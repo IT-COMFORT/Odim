@@ -1,0 +1,172 @@
+/* Call recording player (Call Center client card) */
+.crp {
+  --crp-bg: #F6F7F9;
+  --crp-border: #E6E8EC;
+  --crp-text: #191919;
+  --crp-muted: #64748B;
+  --crp-bar: #D5D9E0;
+  --crp-played: #191919;
+  --crp-btn: #191919;
+  --crp-on-btn: #FFFFFF;
+  --crp-hover: #ECEEF2;
+
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px 10px 10px;
+  background: var(--crp-bg);
+  border: 1px solid var(--crp-border);
+  border-radius: 16px;
+  font-family: inherit;
+}
+
+[data-theme="dark"] .crp,
+body.dark .crp {
+  --crp-bg: #2C2C2E;
+  --crp-border: rgba(255, 255, 255, 0.08);
+  --crp-text: #F2F2F4;
+  --crp-muted: #98989D;
+  --crp-bar: rgba(255, 255, 255, 0.18);
+  --crp-played: #F2F2F4;
+  --crp-btn: #F2F2F4;
+  --crp-on-btn: #141416;
+  --crp-hover: #3A3A3C;
+}
+
+.crp .crp-play {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--crp-btn);
+  color: var(--crp-on-btn);
+  cursor: pointer;
+  transition: transform 0.12s, opacity 0.15s;
+}
+
+.crp .crp-play:hover:not(:disabled) { transform: scale(1.06); }
+.crp .crp-play:active:not(:disabled) { transform: scale(0.95); }
+.crp .crp-play:disabled { opacity: 0.3; cursor: not-allowed; }
+
+/* the play glyph sits optically left of center */
+.crp:not(.is-playing) .crp-play svg { margin-left: 2px; }
+
+.crp-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.crp-wave {
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+  outline: none;
+  border-radius: 6px;
+}
+
+.crp-wave:focus-visible { box-shadow: 0 0 0 2px var(--crp-text); }
+.crp.is-unavailable .crp-wave { cursor: default; opacity: 0.6; }
+
+.crp-bar {
+  flex: 1;
+  min-width: 2px;
+  max-width: 4px;
+  min-height: 3px;
+  border-radius: 2px;
+  background: var(--crp-bar);
+  transition: background 0.15s;
+}
+
+.crp-bar.is-played { background: var(--crp-played); }
+
+.crp-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  line-height: 1;
+}
+
+.crp-label {
+  color: var(--crp-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.crp-time {
+  flex: none;
+  color: var(--crp-text);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.crp .crp-speed {
+  flex: none;
+  min-width: 38px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--crp-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--crp-text);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.crp .crp-speed:hover { background: var(--crp-hover); }
+
+/* Missed call: nothing to play */
+.crp.crp-empty {
+  gap: 10px;
+  padding: 12px;
+  font-size: 12.5px;
+  color: var(--crp-muted);
+}
+
+.crp-empty-icon {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--crp-border);
+  color: var(--crp-muted);
+}
+
+.crp-empty-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  color: var(--crp-text);
+}
+
+.crp-empty-when {
+  font-size: 11.5px;
+  color: var(--crp-muted);
+}
+
+/* All recordings of one number */
+.crp-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

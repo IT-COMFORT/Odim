@@ -20,7 +20,9 @@ interface AuthContextType {
   updateCurrentUserAvatar: (newAvatar: string) => Promise<void>;
 }
 
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
+const AuthContext: React.Context<AuthContextType | undefined> =
+  (globalThis as any).__ODIM_AUTH_CONTEXT__ ??
+  ((globalThis as any).__ODIM_AUTH_CONTEXT__ = createContext<AuthContextType | undefined>(undefined));
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [currentUser, setCurrentUser] = useState<Staff | null>(() => {
