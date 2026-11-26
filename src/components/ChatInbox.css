@@ -69,6 +69,12 @@
   color: #ffffff;
 }
 
+.top-channel-pill.wa.active {
+  background: #25D366;
+  border-color: #25D366;
+  color: #ffffff;
+}
+
 .top-channel-pill.ig.active {
   background: linear-gradient(45deg, #f09433, #e6683c, #dc2743, #cc2366, #bc1888);
   border-color: transparent;
@@ -299,6 +305,10 @@
 
 .channel-mini-badge.facebook {
   background: #1877f2;
+}
+
+.channel-mini-badge.whatsapp {
+  background: #25D366;
 }
 
 .contact-card-content {
@@ -1648,6 +1658,7 @@
 }
 
 .profile-channel-tag.telegram { background: #e0f2fe; color: #0369a1; }
+.profile-channel-tag.whatsapp { background: #dcfce7; color: #15803d; }
 .profile-channel-tag.instagram { background: #fdf2f8; color: #be185d; }
 .profile-channel-tag.facebook { background: #eff6ff; color: #1d4ed8; }
 

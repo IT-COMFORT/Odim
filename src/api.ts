@@ -1294,6 +1294,7 @@ export const api = {
     bot_token: string;
     bot_username?: string;
     bot_name?: string;
+    mode?: 'bot' | 'channel';
     channel_id?: string;
     channel_username?: string;
     channel_title?: string;
@@ -1387,12 +1388,16 @@ export const api = {
 
   // WhatsApp Connect
   async connectWhatsApp(data: {
-    phone_number_id: string;
-    waba_id: string;
+    connection_type?: 'qr' | 'cloud_api';
+    phone_number_id?: string;
+    waba_id?: string;
     access_token?: string;
     phone_number?: string;
     business_name?: string;
+    device_name?: string;
+    quick_replies?: string[];
     auto_lead?: boolean;
+    sync_messages?: boolean;
   }): Promise<{ success: boolean; message: string; config?: any }> {
     try {
       const res = await fetch(`${API_BASE}/integrations/whatsapp/connect`, {

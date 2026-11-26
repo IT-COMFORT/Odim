@@ -23,6 +23,7 @@
 
 .odim-selector-modal,
 .odim-telegram-modal,
+.odim-whatsapp-modal,
 .odim-guide-modal {
   background: #ffffff;
   border-radius: 20px;
@@ -39,9 +40,11 @@
 
 :root[data-theme='dark'] .odim-selector-modal,
 :root[data-theme='dark'] .odim-telegram-modal,
+:root[data-theme='dark'] .odim-whatsapp-modal,
 :root[data-theme='dark'] .odim-guide-modal,
 body.dark-mode .odim-selector-modal,
 body.dark-mode .odim-telegram-modal,
+body.dark-mode .odim-whatsapp-modal,
 body.dark-mode .odim-guide-modal {
   background: #111827;
   border: 1px solid rgba(255, 255, 255, 0.1);
@@ -633,3 +636,46 @@ body.dark-mode .odim-guide-modal {
 .guide-link-btn:hover {
   opacity: 0.9;
 }
+
+/* Platform Separation Notice */
+.platform-separation-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 14px;
+  background: rgba(59, 130, 246, 0.08);
+  border-radius: 10px;
+  border-left: 3px solid #3b82f6;
+  font-size: 12px;
+  color: #475569;
+  line-height: 1.45;
+  margin-top: 4px;
+}
+
+.platform-separation-notice svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: #3b82f6;
+}
+
+.platform-separation-notice strong {
+  display: inline;
+  color: #1e293b;
+}
+
+:root[data-theme='dark'] .platform-separation-notice,
+body.dark-mode .platform-separation-notice {
+  background: rgba(59, 130, 246, 0.12);
+  color: #94a3b8;
+  border-left-color: #60a5fa;
+}
+
+:root[data-theme='dark'] .platform-separation-notice strong,
+body.dark-mode .platform-separation-notice strong {
+  color: #f1f5f9;
+}
+
+.page-select-card.has-no-ig {
+  opacity: 0.65;
+}
+

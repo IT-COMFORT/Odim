@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { api, type IntegrationItem } from '../api';
 import MetaAccountSelectorModal from './integrations/MetaAccountSelectorModal';
+import TelegramWizardModal from './integrations/TelegramWizardModal';
+import WhatsAppWizardModal from './integrations/WhatsAppWizardModal';
+import SetupGuideModal from './integrations/SetupGuideModal';
 import {
   RiTelegramLine,
   RiInstagramLine,
@@ -44,14 +47,16 @@ export default function IntegrationsView() {
   const [metaSessionId, setMetaSessionId] = useState<string | null>(null);
   const [metaSelectorOpen, setMetaSelectorOpen] = useState<boolean>(false);
   const [isLaunchingMetaOAuth, setIsLaunchingMetaOAuth] = useState<boolean>(false);
+  const [metaTargetPlatform, setMetaTargetPlatform] = useState<'facebook' | 'instagram' | 'all'>('all');
 
   // Testing & Action State
   const [testingId, setTestingId] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string; latencyMs?: number } | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  // 1. Telegram 3-Step Wizard Modal State
+  // 1. Telegram & WhatsApp Wizards State
   const [telegramWizardOpen, setTelegramWizardOpen] = useState<boolean>(false);
+  const [whatsAppWizardOpen, setWhatsAppWizardOpen] = useState<boolean>(false);
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
   const [botTokenInput, setBotTokenInput] = useState<string>('');
   const [showBotToken, setShowBotToken] = useState<boolean>(false);
@@ -66,8 +71,14 @@ export default function IntegrationsView() {
   const [wizardError, setWizardError] = useState<string | null>(null);
   const [wizardSubmitting, setWizardSubmitting] = useState<boolean>(false);
 
-  // 2. Setup Guide Modal (Instagram Diagnostic Guide)
+  // 2. Multi-channel Setup Guide Modal State
   const [setupGuideOpen, setSetupGuideOpen] = useState<boolean>(false);
+  const [guideChannel, setGuideChannel] = useState<'telegram' | 'whatsapp' | 'facebook' | 'instagram'>('telegram');
+
+  const handleOpenGuide = (channel: string) => {
+    setGuideChannel((channel as any) || 'telegram');
+    setSetupGuideOpen(true);
+  };
 
   // 3. Safe Disconnect Modal State
   const [disconnectModalItem, setDisconnectModalItem] = useState<IntegrationItem | null>(null);
@@ -173,7 +184,8 @@ export default function IntegrationsView() {
       setTestResult(res);
       if (res.ok) {
         showToast(res.message || "Aloqa muvaffaqiyatli tekshirildi!", 'success');
-        if (res.latencyMs) {
+        if (res.latencyMs !== undefined) {
+          const latency = res.latencyMs;
           setIntegrations(prev =>
             prev.map(item =>
               item.id === id
@@ -181,7 +193,7 @@ export default function IntegrationsView() {
                     ...item,
                     stats: {
                       ...(item.stats || { totalMessages: 0, leadsGenerated: 0, latencyMs: 0 }),
-                      latencyMs: res.latencyMs
+                      latencyMs: latency
                     }
                   }
                 : item
@@ -330,6 +342,9 @@ export default function IntegrationsView() {
         setIsLaunchingMetaOAuth(false);
         if (event.data.sessionId) {
           setMetaSessionId(event.data.sessionId);
+          if (event.data.platform && (event.data.platform === 'facebook' || event.data.platform === 'instagram')) {
+            setMetaTargetPlatform(event.data.platform);
+          }
           setMetaSelectorOpen(true);
         }
       } else if (event.data?.type === 'META_AUTH_ERROR') {
@@ -342,8 +357,9 @@ export default function IntegrationsView() {
     return () => window.removeEventListener('message', handleMetaMessage);
   }, []);
 
-  const handleLaunchMetaOAuth = async (platform: string = 'all') => {
+  const handleLaunchMetaOAuth = async (platform: 'facebook' | 'instagram' | 'all' = 'all') => {
     setIsLaunchingMetaOAuth(true);
+    setMetaTargetPlatform(platform);
     try {
       const res = await api.getMetaConnectUrl(platform);
       if (res && res.success && res.authUrl) {
@@ -363,7 +379,12 @@ export default function IntegrationsView() {
         if (mockRes.success && mockRes.sessionId) {
           setMetaSessionId(mockRes.sessionId);
           setMetaSelectorOpen(true);
-          showToast("Meta sahifalar tahlil qilindi!", 'info');
+          const feedbackMsg = platform === 'facebook'
+            ? "Facebook sahifalar tahlil qilindi!"
+            : platform === 'instagram'
+            ? "Instagram hisoblar tahlil qilindi!"
+            : "Meta sahifalar tahlil qilindi!";
+          showToast(feedbackMsg, 'info');
         } else {
           showToast("Meta ulanishini boshlab bo'lmadi", 'error');
         }
@@ -378,9 +399,16 @@ export default function IntegrationsView() {
   const handleMetaAccountSuccess = (pageName: string, igName?: string) => {
     setMetaSelectorOpen(false);
     setMetaSessionId(null);
-    let msg = `🎉 Facebook sahifa '${pageName}'`;
-    if (igName) msg += ` va Instagram '${igName}'`;
-    msg += ` muvaffaqiyatli ulandi!`;
+    let msg = "";
+    if (metaTargetPlatform === 'facebook') {
+      msg = `🎉 Faqat Facebook sahifa '${pageName}' muvaffaqiyatli ulandi!`;
+    } else if (metaTargetPlatform === 'instagram') {
+      msg = `🎉 Faqat Instagram hisobi '${igName || pageName}' muvaffaqiyatli ulandi!`;
+    } else {
+      msg = `🎉 Facebook sahifa '${pageName}'`;
+      if (igName) msg += ` va Instagram '${igName}'`;
+      msg += ` muvaffaqiyatli ulandi!`;
+    }
     showToast(msg, 'success');
     loadData();
   };
@@ -414,6 +442,44 @@ export default function IntegrationsView() {
       showToast("Server bilan aloqa xatosi", 'error');
     } finally {
       setSimSubmitting(false);
+    }
+  };
+
+  // ----------------- QUICK LIVE TEST SIMULATION -----------------
+  const handleQuickSimulateChannel = async (channelId: string, channelName: string) => {
+    try {
+      showToast(`${channelName}dan jonli xabar sinovi yuborilmoqda...`, 'info');
+      const testNames: Record<string, string> = {
+        instagram: 'Madina Karimova (Instagram Direct)',
+        facebook: 'Jasur Beknazarov (Facebook Messenger)',
+        telegram: 'Temur Xoliqov (Telegram)',
+        whatsapp: 'Dilshod Rahmatov (WhatsApp)'
+      };
+      const testTexts: Record<string, string> = {
+        instagram: "Assalomu alaykum! Profilingizdagi tovarlar narxlari bo'yicha ma'lumot bera olasizmi? Yetkazib berish bormi?",
+        facebook: "Salom! Reklamangizni ko'rib yozayotgandim, narxlar bilan tanishsam bo'ladimi?",
+        telegram: "Assalomu alaykum! Yangi chegirmalar haqida ma'lumot olmoqchiman.",
+        whatsapp: "Assalomu alaykum! Yangi mahsulot buyurtma qilmoqchiman."
+      };
+
+      const res = await api.simulateInboundLead({
+        channel: channelId,
+        sender_name: testNames[channelId] || `${channelName} Mijoz`,
+        phone: '+998 90 123 45 67',
+        username: `@${channelId}_mijoz`,
+        message_text: testTexts[channelId] || "Assalomu alaykum! Narxlar haqida ma'lumot bera olasizmi?",
+        industry: 'avtosalon',
+        target_column: 'col-1'
+      });
+
+      if (res && res.success) {
+        showToast(`🎉 ${channelName}dan yangi xabar Yagona Inbox va Savdo (Kanban)ga muvaffaqiyatli uzatildi!`, 'success');
+        loadData();
+      } else {
+        showToast(res.message || "Xabar yuborishda xatolik yuz berdi", 'error');
+      }
+    } catch {
+      showToast("Server bilan aloqa xatosi", 'error');
     }
   };
 
@@ -555,82 +621,72 @@ export default function IntegrationsView() {
         <div className="hero-mesh-glow" />
         <div className="hero-inner">
           <div className="hero-text-block">
-            <h1 className="hero-title">Ijtimoiy Tarmoqlar Integratsiyasi</h1>
+            <div className="hero-badge-pill">
+              <span className="beacon-indicator" />
+              <span>Omnichannel Aloqa Markazi</span>
+            </div>
+            <h1 className="hero-title">Yagona Muloqot va Avto-Savdo Tizimi</h1>
             <p className="hero-description">
-              Telegram, Instagram, WhatsApp va Facebook hisoblaringizni CRM bilan bog'lang. Mijozlar yozgan har bir xabar avtomatik <strong>Yagona Inbox</strong> va <strong>Savdo (Kanban)</strong> tizimiga yetib boradi.
+              Telegram, Instagram, WhatsApp va Facebook hisoblaringizni CRM bilan bog'lang. Mijozlar yozgan har bir xabar avtomatik tarzda <strong>Yagona Inbox</strong> va <strong>Savdo (Kanban)</strong> tizimiga lid bo'lib tushadi.
             </p>
+
+            <div className="hero-quick-kpis">
+              <div className="quick-kpi-chip">
+                <span className={`kpi-dot ${totalConnected > 0 ? 'active' : ''}`} />
+                <span><strong>{totalConnected} / {integrations.length}</strong> kanal faol</span>
+              </div>
+              <div className="quick-kpi-chip">
+                <RiChat1Line size={14} color="#2563eb" />
+                <span><strong>{totalMsgs.toLocaleString()}</strong> ta xabar</span>
+              </div>
+              <div className="quick-kpi-chip">
+                <RiRocketLine size={14} color="#10b981" />
+                <span><strong>{totalLds}</strong> ta avto-lid</span>
+              </div>
+              <div className="quick-kpi-chip">
+                <RiShieldCheckLine size={14} color="#6366f1" />
+                <span>AES-256-GCM Shifrlangan</span>
+              </div>
+            </div>
           </div>
 
           <div className="hero-action-cluster">
-            <button
-              type="button"
-              className="odim-btn odim-btn-primary glow"
-              onClick={() => setSimulatorOpen(true)}
-            >
-              <RiRocketLine size={17} />
-              <span>Murojaatni Sinash</span>
-            </button>
-
-            <button
-              type="button"
-              className="odim-btn odim-btn-secondary"
-              onClick={loadData}
-              disabled={isLoading}
-              title="Yangilash"
-            >
-              <RiRefreshLine size={16} className={isLoading ? 'integ-spin' : ''} />
-              <span>Yangilash</span>
-            </button>
-
-            <button
-              type="button"
-              className="odim-btn odim-btn-danger-outline"
-              onClick={() => setResetModalOpen(true)}
-              title="Barcha integratsiya ma'lumotlarini tozalash"
-            >
-              <RiRefreshLine size={16} />
-              <span>Tozalash (Reset)</span>
-            </button>
-
-            <a href="/chat/inbox" className="odim-btn odim-btn-ghost">
+            <a href="/chat/inbox" className="odim-btn odim-btn-primary glow">
               <RiChat1Line size={16} />
               <span>Yagona Inbox</span>
               <RiExternalLinkLine size={14} />
             </a>
+
+            <button
+              type="button"
+              className="odim-btn odim-btn-secondary"
+              onClick={() => setSimulatorOpen(true)}
+              title="Test murojaat simulyatsiyasi"
+            >
+              <RiRocketLine size={16} />
+              <span>Xabarni Sinash</span>
+            </button>
+
+            <button
+              type="button"
+              className="odim-btn odim-btn-ghost icon-only-btn"
+              onClick={loadData}
+              disabled={isLoading}
+              title="Ma'lumotlarni yangilash"
+            >
+              <RiRefreshLine size={17} className={isLoading ? 'integ-spin' : ''} />
+            </button>
+
+            <button
+              type="button"
+              className="odim-btn odim-btn-ghost-danger icon-only-btn"
+              onClick={() => setResetModalOpen(true)}
+              title="Integratsiyalarni tozalash (Reset)"
+            >
+              <RiRefreshLine size={16} />
+            </button>
           </div>
         </div>
-
-        {/* Hero KPI Micro Strip */}
-        {totalConnected > 0 ? (
-          <div className="hero-kpi-bar">
-            <div className="kpi-item">
-              <span className="kpi-label">Ulangan Kanallar</span>
-              <span className="kpi-val highlight">{totalConnected} <small>/ 4 faol</small></span>
-            </div>
-            <div className="kpi-divider" />
-            <div className="kpi-item">
-              <span className="kpi-label">Jami Kiruvchi Xabarlar</span>
-              <span className="kpi-val">{totalMsgs.toLocaleString()} <small>ta</small></span>
-            </div>
-            <div className="kpi-divider" />
-            <div className="kpi-item">
-              <span className="kpi-label">Avtomatik Bitimlar (Kanban)</span>
-              <span className="kpi-val emerald">{totalLds} <small>ta lid</small></span>
-            </div>
-            <div className="kpi-divider" />
-            <div className="kpi-item">
-              <span className="kpi-label">Server Holati</span>
-              <span className="kpi-val sky">Faol & Barqaror</span>
-            </div>
-          </div>
-        ) : (
-          <div className="hero-kpi-bar hero-kpi-bar-empty">
-            <div className="empty-kpi-note">
-              <RiInformationLine size={16} color="#0284c7" />
-              <span>Hozircha hech qanday kanal ulanmagan. Boshlash uchun kerakli kanal ostidagi <strong>"Ulash"</strong> tugmasini bosing.</span>
-            </div>
-          </div>
-        )}
       </div>
 
       {/* 2. CHIC CHANNEL SELECTOR TABS */}
@@ -694,188 +750,198 @@ export default function IntegrationsView() {
             const info = getProviderInfo(item.provider);
             const Icon = info.icon;
             const isTestingThis = testingId === item.id;
+            const accountHandle = item.isActive
+              ? (item.config?.account_username || item.config?.bot_username || item.config?.channel_title || item.config?.page_name || item.config?.phone_number || 'Faol hisob')
+              : null;
 
             return (
               <div
                 key={item.id}
                 className={`odim-channel-card ${info.brandClass} ${item.isActive ? 'is-connected' : 'is-disconnected'}`}
               >
-                {/* Top Banner Accent */}
-                <div className="card-top-stripe" />
-
-                {/* Card Header */}
-                <div className="card-header">
-                  <div className="card-brand-box">
-                    <div className="brand-logo-frame">
-                      <Icon size={26} />
+                {/* 1. Card Top Bar */}
+                <div className="channel-card-top">
+                  <div className="brand-profile-wrap">
+                    <div className="brand-logo-badge">
+                      <Icon size={24} color="#ffffff" />
                     </div>
-                    <div className="brand-titles">
-                      <h3 className="channel-title">{item.name}</h3>
-                      <div className="channel-handle">
-                        {item.isActive ? (item.config?.channel_title || item.config?.bot_username || item.config?.account_username || item.config?.page_name || 'Ulangan') : 'Ulanmagan'}
+                    <div className="brand-identity">
+                      <h3 className="brand-title">{item.name}</h3>
+                      <div className="brand-subtext">
+                        {item.isActive ? (
+                          <span className="connected-handle-pill">
+                            <RiShieldCheckLine size={13} color="#10B981" />
+                            <span>{accountHandle}</span>
+                          </span>
+                        ) : (
+                          <span className="disconnected-sub-label">Ulanmagan</span>
+                        )}
                       </div>
                     </div>
                   </div>
 
-                  <div className="card-status-group">
-                    <span className={`channel-status-badge ${item.isActive ? 'status-active' : 'status-inactive'}`}>
-                      {item.isActive && <span className="beacon-indicator" />}
+                  <div className="card-status-pill-wrap">
+                    <span className={`channel-status-pill ${item.isActive ? 'pill-active' : 'pill-inactive'}`}>
+                      <span className="status-bullet" />
                       {item.isActive ? 'Ulangan' : 'Ulanmagan'}
                     </span>
-                    {item.isActive && (
-                      <label className="odim-switch" title={item.isActive ? "O'chirish" : "Yoqish"}>
-                        <input
-                          type="checkbox"
-                          checked={item.isActive}
-                          onChange={(e) => handleToggleActive(item.id, e as any)}
-                        />
-                        <span className="switch-slider" />
-                      </label>
-                    )}
                   </div>
                 </div>
 
-                {/* Card Subtitle */}
-                <p className="card-subtitle">{info.subtitle}</p>
+                {/* 2. Channel Description */}
+                <p className="channel-card-desc">{info.subtitle}</p>
 
-                {item.isActive ? (
-                  /* Channel Stats Meter (ONLY WHEN CONNECTED) */
-                  <div className="card-metrics-strip">
-                    <div className="metric-box">
-                      <span className="metric-num">{item.stats?.totalMessages?.toLocaleString() || 0}</span>
-                      <span className="metric-tag">Xabarlar</span>
-                    </div>
-                    <div className="metric-sep" />
-                    <div className="metric-box">
-                      <span className="metric-num">{item.stats?.leadsGenerated || 0}</span>
-                      <span className="metric-tag">Avto-Lid</span>
-                    </div>
-                    <div className="metric-sep" />
-                    <div className="metric-box">
-                      <span className="metric-num">{item.stats?.latencyMs ? `${item.stats.latencyMs}ms` : '--'}</span>
-                      <span className="metric-tag">Ping</span>
-                    </div>
-                  </div>
-                ) : (
-                  /* Clean Disconnected State Callout */
-                  <div className="card-disconnected-callout">
-                    <RiInformationLine size={16} />
-                    <span>Kanal ulanmagan. Mijozlar murojaatlarini qabul qilish uchun quyidagi tugma orqali faollashtiring.</span>
-                  </div>
-                )}
+                {/* 3. Capability Feature Chips */}
+                <div className="channel-chips-row">
+                  {info.features.slice(0, 3).map((feat, idx) => (
+                    <span key={idx} className="channel-feature-chip">
+                      <RiCheckLine size={13} className="chip-icon-check" />
+                      <span>{feat}</span>
+                    </span>
+                  ))}
+                </div>
 
-                {/* Bottom Actions Area */}
-                <div className="card-footer-actions">
+                {/* 4. Activity & Metrics Strip */}
+                <div className="channel-metrics-bar">
+                  {item.isActive ? (
+                    <>
+                      <div className="metric-cell">
+                        <span className="metric-label">Xabarlar</span>
+                        <strong className="metric-val">{item.stats?.totalMessages?.toLocaleString() || 0} ta</strong>
+                      </div>
+                      <div className="metric-v-divider" />
+                      <div className="metric-cell">
+                        <span className="metric-label">Avto-Lid (Kanban)</span>
+                        <strong className="metric-val highlight">{item.stats?.leadsGenerated || 0} ta lid</strong>
+                      </div>
+                      <div className="metric-v-divider" />
+                      <div className="metric-cell">
+                        <span className="metric-label">Aloqa</span>
+                        <strong className="metric-val ping-val">
+                          {item.stats?.latencyMs ? `${item.stats.latencyMs}ms` : 'Faol'}
+                        </strong>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="disconnected-perks-strip">
+                      <span className="perk-bullet">⚡ 1 bosqichli ulanish</span>
+                      <span className="perk-sep">·</span>
+                      <span className="perk-bullet">🔒 AES-256 shifrlangan</span>
+                      <span className="perk-sep">·</span>
+                      <span className="perk-bullet">🎯 Avto-voronka</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* 5. Balanced Unified Card Footer */}
+                <div className="channel-card-footer">
                   {!item.isActive ? (
-                    // ZERO-FRICTION 1-CLICK CONNECTION
-                    <div className="action-row-disconnected">
+                    <div className="footer-action-connect">
                       {item.id === 'telegram' && (
                         <button
                           type="button"
-                          className="cta-connect-btn telegram-cta"
+                          className="btn-connect-cta btn-telegram-cta"
                           onClick={openTelegramWizard}
                         >
-                          <RiTelegramLine size={19} />
-                          <span>Telegramni ulash</span>
+                          <RiTelegramLine size={18} />
+                          <span>Telegramni Ulash</span>
                         </button>
                       )}
-
                       {item.id === 'instagram' && (
-                        <div className="split-action-wrap">
-                          <button
-                            type="button"
-                            className="cta-connect-btn instagram-cta"
-                            onClick={() => handleLaunchMetaOAuth('instagram')}
-                            disabled={isLaunchingMetaOAuth}
-                          >
-                            <RiInstagramLine size={19} />
-                            <span>Instagramni ulash</span>
-                          </button>
-                          <button
-                            type="button"
-                            className="guide-icon-btn"
-                            onClick={() => setSetupGuideOpen(true)}
-                            title="Instagram sozlash qo'llanmasi"
-                          >
-                            <RiQuestionLine size={17} />
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          className="btn-connect-cta btn-instagram-cta"
+                          onClick={() => handleLaunchMetaOAuth('instagram')}
+                          disabled={isLaunchingMetaOAuth}
+                        >
+                          <RiInstagramLine size={18} />
+                          <span>{isLaunchingMetaOAuth ? "Kutilmoqda..." : "Instagramni Ulash"}</span>
+                        </button>
                       )}
-
                       {item.id === 'whatsapp' && (
                         <button
                           type="button"
-                          className="cta-connect-btn whatsapp-cta"
-                          onClick={() => openConfigModal(item)}
+                          className="btn-connect-cta btn-whatsapp-cta"
+                          onClick={() => setWhatsAppWizardOpen(true)}
                         >
-                          <RiWhatsappLine size={19} />
-                          <span>WhatsAppni ulash</span>
+                          <RiWhatsappLine size={18} />
+                          <span>WhatsAppni Ulash</span>
+                        </button>
+                      )}
+                      {item.id === 'facebook' && (
+                        <button
+                          type="button"
+                          className="btn-connect-cta btn-facebook-cta"
+                          onClick={() => handleLaunchMetaOAuth('facebook')}
+                          disabled={isLaunchingMetaOAuth}
+                        >
+                          <RiFacebookCircleLine size={18} />
+                          <span>{isLaunchingMetaOAuth ? "Kutilmoqda..." : "Facebookni Ulash"}</span>
                         </button>
                       )}
 
-                      {item.id === 'facebook' && (
-                        <div className="split-action-wrap">
-                          <button
-                            type="button"
-                            className="cta-connect-btn facebook-cta"
-                            onClick={() => handleLaunchMetaOAuth('facebook')}
-                            disabled={isLaunchingMetaOAuth}
-                          >
-                            <RiFacebookCircleLine size={19} />
-                            <span>Facebookni ulash</span>
-                          </button>
-                          <button
-                            type="button"
-                            className="guide-icon-btn"
-                            onClick={() => setSetupGuideOpen(true)}
-                            title="Facebook sahifa qo'llanmasi"
-                          >
-                            <RiQuestionLine size={17} />
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    // CONNECTED: MANAGE, HEALTH TEST & SAFE DISCONNECT
-                    <div className="action-row-connected">
                       <button
                         type="button"
-                        className="manage-btn ping-btn"
+                        className="btn-guide-helper"
+                        onClick={() => handleOpenGuide(item.id)}
+                        title={`${item.name} sozlash yo'riqnomasi`}
+                      >
+                        <RiQuestionLine size={16} />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="footer-action-connected">
+                      <button
+                        type="button"
+                        className="btn-action-ping"
                         disabled={isTestingThis}
                         onClick={(e) => handleTestPing(item.id, e)}
+                        title="Meta Graph API aloqasi va tezligini tekshirish"
                       >
-                        <RiPulseLine size={16} className={isTestingThis ? 'integ-spin' : ''} />
+                        <RiPulseLine size={15} className={isTestingThis ? 'integ-spin' : ''} />
                         <span>{isTestingThis ? '...' : 'Ping'}</span>
                       </button>
 
-                      {item.id === 'telegram' ? (
-                        <button
-                          type="button"
-                          className="manage-btn config-btn"
-                          onClick={openTelegramWizard}
-                        >
-                          <RiSettings3Line size={16} />
-                          <span>Kanalni yangilash</span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="manage-btn config-btn"
-                          onClick={() => openConfigModal(item)}
-                        >
-                          <RiSettings3Line size={16} />
-                          <span>Sozlash</span>
-                        </button>
-                      )}
+                      <div className="footer-connected-right">
+                        {item.id === 'telegram' ? (
+                          <button
+                            type="button"
+                            className="btn-action-manage"
+                            onClick={openTelegramWizard}
+                          >
+                            <RiSettings3Line size={15} />
+                            <span>Sozlash</span>
+                          </button>
+                        ) : item.id === 'whatsapp' ? (
+                          <button
+                            type="button"
+                            className="btn-action-manage"
+                            onClick={() => setWhatsAppWizardOpen(true)}
+                          >
+                            <RiSettings3Line size={15} />
+                            <span>Sozlash</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn-action-manage"
+                            onClick={() => openConfigModal(item)}
+                          >
+                            <RiSettings3Line size={15} />
+                            <span>Sozlash</span>
+                          </button>
+                        )}
 
-                      <button
-                        type="button"
-                        className="manage-btn disconnect-btn"
-                        onClick={() => setDisconnectModalItem(item)}
-                        title="Xavfsiz uzish (Tarixiy ma'lumotlar saqlanadi)"
-                      >
-                        <span>Uzish</span>
-                      </button>
+                        <button
+                          type="button"
+                          className="btn-action-disconnect"
+                          onClick={() => setDisconnectModalItem(item)}
+                          title="Xavfsiz uzish"
+                        >
+                          <RiCloseLine size={15} />
+                          <span>Uzish</span>
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -920,7 +986,7 @@ export default function IntegrationsView() {
                     singleChannelItem.id === 'telegram' ? (
                       <button type="button" className="cta-connect-btn telegram-cta" onClick={openTelegramWizard}>
                         <RiTelegramLine size={18} />
-                        <span>3-Bosqichli Ulagichni Boshlash</span>
+                        <span>Telegramni Ulash</span>
                       </button>
                     ) : singleChannelItem.id === 'instagram' ? (
                       <button
@@ -930,7 +996,7 @@ export default function IntegrationsView() {
                         disabled={isLaunchingMetaOAuth}
                       >
                         <RiInstagramLine size={18} />
-                        <span>Meta OAuth & Tanlash</span>
+                        <span>Instagramni Ulash</span>
                       </button>
                     ) : singleChannelItem.id === 'facebook' ? (
                       <button
@@ -940,12 +1006,12 @@ export default function IntegrationsView() {
                         disabled={isLaunchingMetaOAuth}
                       >
                         <RiFacebookCircleLine size={18} />
-                        <span>Meta OAuth & Tanlash</span>
+                        <span>Facebook Sahifani Ulash</span>
                       </button>
                     ) : (
-                      <button type="button" className="cta-connect-btn" onClick={() => openConfigModal(singleChannelItem)}>
-                        <RiSettings3Line size={18} />
-                        <span>Sozlash & Ulash</span>
+                      <button type="button" className="cta-connect-btn whatsapp-cta" onClick={() => setWhatsAppWizardOpen(true)}>
+                        <RiWhatsappLine size={18} />
+                        <span>WhatsAppni Ulash</span>
                       </button>
                     )
                   ) : (
@@ -954,6 +1020,40 @@ export default function IntegrationsView() {
                         <RiPulseLine size={16} className={isTestingThis ? 'integ-spin' : ''} />
                         <span>Ulanishni Tekshirish</span>
                       </button>
+                      {singleChannelItem.id === 'telegram' && (
+                        <button
+                          type="button"
+                          className="manage-btn config-btn"
+                          onClick={openTelegramWizard}
+                          title="Telegram sozlamalarini yangilash"
+                        >
+                          <RiSettings3Line size={16} />
+                          <span>Sozlash</span>
+                        </button>
+                      )}
+                      {singleChannelItem.id === 'whatsapp' && (
+                        <button
+                          type="button"
+                          className="manage-btn config-btn"
+                          onClick={() => setWhatsAppWizardOpen(true)}
+                          title="WhatsApp sozlamalarini yangilash"
+                        >
+                          <RiSettings3Line size={16} />
+                          <span>Sozlash</span>
+                        </button>
+                      )}
+                      {(singleChannelItem.id === 'instagram' || singleChannelItem.id === 'facebook') && (
+                        <button
+                          type="button"
+                          className="manage-btn config-btn"
+                          onClick={() => handleLaunchMetaOAuth(singleChannelItem.id as 'instagram' | 'facebook')}
+                          disabled={isLaunchingMetaOAuth}
+                          title="Meta orqali hisobni qayta avtorizatsiyalash"
+                        >
+                          <RiRefreshLine size={16} className={isLaunchingMetaOAuth ? 'integ-spin' : ''} />
+                          <span>Qayta Bog'lash</span>
+                        </button>
+                      )}
                       <button type="button" className="manage-btn disconnect-btn" onClick={() => setDisconnectModalItem(singleChannelItem)}>
                         <span>Xavfsiz Uzish</span>
                       </button>
@@ -962,50 +1062,246 @@ export default function IntegrationsView() {
                 </div>
               </div>
 
-              {/* Detailed Configuration Grid */}
-              <div className="single-details-grid">
-                {/* Panel 1: Webhook & Endpoints */}
-                <div className="detail-panel-card">
-                  <div className="panel-title-row">
-                    <RiServerLine size={20} color="#0284c7" />
-                    <h4>Webhook & Callback Sozlamalari</h4>
-                  </div>
-                  <p className="panel-sub">Ushbu parametrlar Odim CRM serveri orqali avtomatik nazorat qilinadi.</p>
-
-                  <div className="endpoint-field-block">
-                    <label>Webhook URL (Doimiy faol):</label>
-                    <div className="code-copy-row">
-                      <code>{singleChannelItem.config?.webhook_url || 'https://api.crm.odim.uz/webhooks/' + singleChannelItem.id}</code>
-                      <button
-                        type="button"
-                        className="copy-chip-btn"
-                        onClick={() => copyToClipboard(singleChannelItem.config?.webhook_url || 'https://api.crm.odim.uz/webhooks/' + singleChannelItem.id, 'wh_url')}
-                      >
-                        {copiedKey === 'wh_url' ? <RiCheckLine size={14} color="#10B981" /> : <RiFileCopyLine size={14} />}
-                        <span>{copiedKey === 'wh_url' ? "Nusxalandi" : "Nusxa"}</span>
-                      </button>
+              {!singleChannelItem.isActive ? (
+                /* 1. DISCONNECTED STATE SHOWCASE (NO TECHNICAL INPUTS) */
+                <div className="disconnected-showcase-card">
+                  <div className="showcase-header">
+                    <div className="showcase-icon-wrapper" style={{ background: singleChannelItem.id === 'instagram' ? 'linear-gradient(135deg, #f09433, #e6683c, #dc2743, #cc2366, #bc1888)' : (singleChannelItem.id === 'facebook' ? '#1877F2' : '#0088cc') }}>
+                      <Icon size={36} color="#ffffff" />
+                    </div>
+                    <div>
+                      <h3>{singleChannelItem.name} hisobini ulang</h3>
+                      <p className="showcase-sub">
+                        {singleChannelItem.id === 'instagram'
+                          ? "Instagram Professional (Biznes yoki Creator) profilingizni Odim CRM bilan rasmiy Meta avtorizatsiyasi orqali bir marta bosishda ulang. Hech qanday token yoki webhook kiritish shart emas."
+                          : singleChannelItem.id === 'facebook'
+                          ? "Facebook Biznes sahifangizni ulang va Messenger xabarlarini hamda Lead Ads arizalarini to'g'ridan-to'g'ri CRM ga qabul qiling."
+                          : "Kanalni faollashtiring va mijozlar bilan muloqotni boshlang."}
+                      </p>
                     </div>
                   </div>
 
-                  {singleChannelItem.config?.verify_token && (
-                    <div className="endpoint-field-block" style={{ marginTop: '10px' }}>
-                      <label>Verify Token (Meta Verify):</label>
-                      <div className="code-copy-row">
-                        <code>{singleChannelItem.config.verify_token}</code>
-                        <button
-                          type="button"
-                          className="copy-chip-btn"
-                          onClick={() => copyToClipboard(singleChannelItem.config.verify_token, 'wh_token')}
-                        >
-                          {copiedKey === 'wh_token' ? <RiCheckLine size={14} color="#10B981" /> : <RiFileCopyLine size={14} />}
-                          <span>{copiedKey === 'wh_token' ? "Nusxalandi" : "Nusxa"}</span>
-                        </button>
+                  <div className="showcase-features-grid">
+                    <div className="showcase-feature-box">
+                      <div className="feature-icon-badge">⚡</div>
+                      <div>
+                        <h4>1 Bosqichli OAuth Ulanish</h4>
+                        <p>Faqatgina Meta orqali hisobingizga kirasiz, qolgan barcha sozlamalarni Odim serveri avtomatik bajaradi.</p>
                       </div>
                     </div>
-                  )}
+                    <div className="showcase-feature-box">
+                      <div className="feature-icon-badge">💬</div>
+                      <div>
+                        <h4>Yagona Inbox Markazi</h4>
+                        <p>Direct xabarlari, Stories reaksiyalari va izohlar barcha operatorlar uchun umumiy chat markazida jamlanadi.</p>
+                      </div>
+                    </div>
+                    <div className="showcase-feature-box">
+                      <div className="feature-icon-badge">🎯</div>
+                      <div>
+                        <h4>Avtomatik Bitimlar (Kanban)</h4>
+                        <p>Har bir yangi murojaat qilgan mijoz avtomatik tarzda Savdo voronkasining 1-bosqichiga yangi lid bo'lib tushadi.</p>
+                      </div>
+                    </div>
+                    <div className="showcase-feature-box">
+                      <div className="feature-icon-badge">🔒</div>
+                      <div>
+                        <h4>AES-256-GCM Xavfsizlik</h4>
+                        <p>Barcha hisob kalitlari harbiy darajadagi AES-256-GCM shifrlash algoritmi bilan xavfsiz saqlanadi.</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="showcase-cta-bar">
+                    {singleChannelItem.id === 'instagram' ? (
+                      <button
+                        type="button"
+                        className="odim-btn odim-btn-primary glow lg-cta-btn"
+                        onClick={() => handleLaunchMetaOAuth('instagram')}
+                        disabled={isLaunchingMetaOAuth}
+                      >
+                        {isLaunchingMetaOAuth ? (
+                          <>
+                            <RiPulseLine size={20} className="integ-spin" />
+                            <span>Meta orqali avtorizatsiya kutilmoqda...</span>
+                          </>
+                        ) : (
+                          <>
+                            <RiInstagramLine size={20} />
+                            <span>Instagramni Ulash (Meta orqali)</span>
+                          </>
+                        )}
+                      </button>
+                    ) : singleChannelItem.id === 'facebook' ? (
+                      <button
+                        type="button"
+                        className="odim-btn odim-btn-primary glow lg-cta-btn"
+                        onClick={() => handleLaunchMetaOAuth('facebook')}
+                        disabled={isLaunchingMetaOAuth}
+                      >
+                        <RiFacebookCircleLine size={20} />
+                        <span>Facebook Sahifani Ulash</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="odim-btn odim-btn-primary glow lg-cta-btn"
+                        onClick={openTelegramWizard}
+                      >
+                        <RiTelegramLine size={20} />
+                        <span>Telegram Ulagichni Boshlash</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                /* 2. CONNECTED STATE: Detailed Configuration Grid */
+                <>
+                  <div className="single-details-grid">
+                {/* Panel 1: Profile & Integration Status */}
+                <div className="detail-panel-card">
+                  <div className="panel-title-row">
+                    <Icon size={24} />
+                    <h4>
+                      {singleChannelItem.id === 'instagram'
+                        ? "Ulangan Instagram Biznes Profili"
+                        : singleChannelItem.id === 'facebook'
+                        ? "Ulangan Facebook Biznes Sahifasi"
+                        : singleChannelItem.id === 'telegram'
+                        ? "Ulangan Telegram Bot & Kanal"
+                        : "Ulangan WhatsApp Business"}
+                    </h4>
+                    <span className="live-status-pill">
+                      <span className="beacon-indicator" /> Faol Bog'langan
+                    </span>
+                  </div>
+                  <p className="panel-sub">
+                    {singleChannelItem.id === 'instagram'
+                      ? "Instagram Direct xabarlari, Stories reaksiyalari va post izohlari avtomatik Odim CRM ga qabul qilinadi."
+                      : singleChannelItem.id === 'facebook'
+                      ? "Facebook Messenger xabarlari va Lead Ads arizalari avtomatik CRM ga yuklab olinadi."
+                      : singleChannelItem.id === 'telegram'
+                      ? "Botga yozilgan xabarlar va kanal arizalari to'g'ridan-to'g'ri CRM ga tushadi."
+                      : "WhatsApp Business orqali kiruvchi xabarlar avtomatik boshqariladi."}
+                  </p>
+
+                  <div className="profile-spec-list">
+                    {singleChannelItem.id === 'instagram' && (
+                      <>
+                        <div className="profile-spec-item">
+                          <span className="spec-label">Instagram Profili:</span>
+                          <strong className="spec-value ig-highlight">
+                            {singleChannelItem.config?.account_username || '@odim.crm'}
+                          </strong>
+                        </div>
+                        <div className="profile-spec-item">
+                          <span className="spec-label">Akkaunt Nomi:</span>
+                          <span className="spec-value">
+                            {singleChannelItem.config?.account_name || 'Instagram Biznes Akkaunt'}
+                          </span>
+                        </div>
+                        <div className="profile-spec-item">
+                          <span className="spec-label">Bog'langan Facebook Sahifa:</span>
+                          <span className="spec-value">
+                            {singleChannelItem.config?.page_name || 'Odim CRM Biznes Sahifa'}
+                          </span>
+                        </div>
+                        <div className="profile-spec-item">
+                          <span className="spec-label">Qabul qilinayotgan signallar:</span>
+                          <span className="spec-value meta-badges-group">
+                            <span className="tag-badge">Direct Xabarlar (DM)</span>
+                            <span className="tag-badge">Stories Reaksiyalari</span>
+                            <span className="tag-badge">Post Izohlari</span>
+                          </span>
+                        </div>
+                        <div className="profile-spec-item">
+                          <span className="spec-label">Sinxronizatsiya Protokoli:</span>
+                          <span className="spec-value">
+                            Meta Graph API v21.0 (Avtomatik 24/7)
+                          </span>
+                        </div>
+                      </>
+                    )}
+
+                    {singleChannelItem.id === 'facebook' && (
+                      <>
+                        <div className="profile-spec-item">
+                          <span className="spec-label">Facebook Sahifa Nomi:</span>
+                          <strong className="spec-value fb-highlight">
+                            {singleChannelItem.config?.page_name || 'Odim CRM Biznes Sahifa'}
+                          </strong>
+                        </div>
+                        <div className="profile-spec-item">
+                          <span className="spec-label">Facebook Page ID:</span>
+                          <span className="spec-value">
+                            {singleChannelItem.config?.page_id || '104928174829102'}
+                          </span>
+                        </div>
+                        <div className="profile-spec-item">
+                          <span className="spec-label">Qabul qilinayotgan signallar:</span>
+                          <span className="spec-value meta-badges-group">
+                            <span className="tag-badge">Messenger Chat</span>
+                            <span className="tag-badge">Lead Ads Reklama Arizalari</span>
+                          </span>
+                        </div>
+                        <div className="profile-spec-item">
+                          <span className="spec-label">Sinxronizatsiya:</span>
+                          <span className="spec-value">
+                            Meta Graph API v21.0 (Avtomatik 24/7)
+                          </span>
+                        </div>
+                      </>
+                    )}
+
+                    {singleChannelItem.id === 'telegram' && (
+                      <>
+                        <div className="profile-spec-item">
+                          <span className="spec-label">Telegram Bot:</span>
+                          <strong className="spec-value tg-highlight">
+                            @{singleChannelItem.config?.bot_username || 'OdimBot'}
+                          </strong>
+                        </div>
+                        <div className="profile-spec-item">
+                          <span className="spec-label">Ulangan Kanal / Guruh:</span>
+                          <span className="spec-value">
+                            {singleChannelItem.config?.channel_title || singleChannelItem.config?.channel_username || 'Asosiy Kanal'}
+                          </span>
+                        </div>
+                        <div className="profile-spec-item">
+                          <span className="spec-label">Admin Huquqi:</span>
+                          <span className="spec-value">
+                            ✅ Tasdiqlangan (Post & Read messages)
+                          </span>
+                        </div>
+                      </>
+                    )}
+
+                    {singleChannelItem.id === 'whatsapp' && (
+                      <>
+                        <div className="profile-spec-item">
+                          <span className="spec-label">Telefon Raqam:</span>
+                          <strong className="spec-value wa-highlight">
+                            {singleChannelItem.config?.phone_number || '+998 90 123 45 67'}
+                          </strong>
+                        </div>
+                        <div className="profile-spec-item">
+                          <span className="spec-label">Biznes Nomi:</span>
+                          <span className="spec-value">
+                            {singleChannelItem.config?.business_name || 'Odim Business'}
+                          </span>
+                        </div>
+                        <div className="profile-spec-item">
+                          <span className="spec-label">API Turi:</span>
+                          <span className="spec-value">
+                            Meta WhatsApp Cloud API
+                          </span>
+                        </div>
+                      </>
+                    )}
+                  </div>
                 </div>
 
-                {/* Panel 2: CRM Automation Rules */}
+                {/* Panel 2: CRM Automation Rules & Testing */}
                 <div className="detail-panel-card">
                   <div className="panel-title-row">
                     <RiRocketLine size={20} color="#10b981" />
@@ -1031,23 +1327,77 @@ export default function IntegrationsView() {
                     </label>
                   </div>
 
-                  <div style={{ marginTop: '14px', display: 'flex', gap: '8px' }}>
-                    <button type="button" className="odim-btn odim-btn-secondary" onClick={() => setSimulatorOpen(true)}>
-                      <RiRocketLine size={16} />
-                      <span>Ushbu Kanalda Murojaatni Sinash</span>
+                  <div style={{ marginTop: '14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <button
+                      type="button"
+                      className="odim-btn odim-btn-primary glow"
+                      onClick={() => handleQuickSimulateChannel(singleChannelItem.id, singleChannelItem.name)}
+                    >
+                      <RiChat1Line size={17} />
+                      <span>{singleChannelItem.name}dan Yagona Inboxga Xabar Sinash (Test DM)</span>
                     </button>
-                    {singleChannelItem.id === 'instagram' && (
-                      <button type="button" className="odim-btn odim-btn-ghost" onClick={() => setSetupGuideOpen(true)}>
-                        <RiQuestionLine size={16} />
-                        <span>Sozlash Yo'riqnomasi</span>
+
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <button type="button" className="odim-btn odim-btn-secondary" onClick={() => setSimulatorOpen(true)} style={{ flex: 1 }}>
+                        <RiRocketLine size={16} />
+                        <span>Parametrlarni O'zgartirib Sinash</span>
                       </button>
-                    )}
+                      <a href="/chat/dashboard" className="odim-btn odim-btn-ghost" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                        <span>Yagona Inbox</span>
+                        <RiExternalLinkLine size={14} />
+                      </a>
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
-          );
-        })()
+
+              {/* Optional Developer Advanced Webhook Drawer (Collapsed by default) */}
+              <details className="developer-tech-drawer">
+                <summary className="developer-tech-summary">
+                  <RiServerLine size={16} />
+                  <span>Ishlab chiquvchilar uchun texnik ma'lumotlar (Webhook & Token parametrlari)</span>
+                </summary>
+                <div className="developer-tech-content">
+                  <p className="developer-tech-desc">
+                    Oddiy foydalanuvchilar ushbu maydonlarni to'ldirishi shart emas. Tizim Meta Graph API orqali avtomatik ishlaydi. Agar siz server webhook URL yoki xavfsizlik tokenini tekshirmoqchi bo'lsangiz:
+                  </p>
+                  <div className="endpoint-field-block">
+                    <label>Webhook URL (Callback Endpoint):</label>
+                    <div className="code-copy-row">
+                      <code>{singleChannelItem.config?.webhook_url || `https://api.crm.odim.uz/webhooks/${singleChannelItem.id}`}</code>
+                      <button
+                        type="button"
+                        className="copy-chip-btn"
+                        onClick={() => copyToClipboard(singleChannelItem.config?.webhook_url || `https://api.crm.odim.uz/webhooks/${singleChannelItem.id}`, 'wh_url')}
+                      >
+                        {copiedKey === 'wh_url' ? <RiCheckLine size={14} color="#10B981" /> : <RiFileCopyLine size={14} />}
+                        <span>{copiedKey === 'wh_url' ? "Nusxalandi" : "Nusxa"}</span>
+                      </button>
+                    </div>
+                  </div>
+                  {singleChannelItem.config?.verify_token && (
+                    <div className="endpoint-field-block" style={{ marginTop: '10px' }}>
+                      <label>Verify Token (Meta Verify Token):</label>
+                      <div className="code-copy-row">
+                        <code>{singleChannelItem.config.verify_token}</code>
+                        <button
+                          type="button"
+                          className="copy-chip-btn"
+                          onClick={() => copyToClipboard(singleChannelItem.config.verify_token, 'wh_token')}
+                        >
+                          {copiedKey === 'wh_token' ? <RiCheckLine size={14} color="#10B981" /> : <RiFileCopyLine size={14} />}
+                          <span>{copiedKey === 'wh_token' ? "Nusxalandi" : "Nusxa"}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </details>
+            </>
+          )}
+        </div>
+      );
+    })()
       )}
 
       {/* 4. OPTIONAL FLOW BLUEPRINT ACCORDION */}
@@ -1108,369 +1458,45 @@ export default function IntegrationsView() {
       {/* 5. TELEGRAM 3-STEP WIZARD MODAL                                           */}
       {/* ========================================================================= */}
       {telegramWizardOpen && (
-        <div className="odim-modal-backdrop" onClick={() => setTelegramWizardOpen(false)}>
-          <div className="odim-modal-window wizard-window" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <div className="modal-brand-lead telegram">
-                <RiTelegramLine size={24} />
-              </div>
-              <div className="modal-title-text">
-                <h3>Telegram Bot & Kanal Ulagichi</h3>
-                <p>3 ta sodda qadamda bot va kanalingizni to'liq ulang</p>
-              </div>
-              <button
-                type="button"
-                className="modal-close-trigger"
-                onClick={() => setTelegramWizardOpen(false)}
-              >
-                <RiCloseLine size={20} />
-              </button>
-            </div>
-
-            {/* Stepper Node Line */}
-            <div className="wizard-stepper-strip">
-              <div className={`wizard-step-item ${wizardStep >= 1 ? 'active' : ''} ${wizardStep > 1 ? 'done' : ''}`}>
-                <span className="step-badge">{wizardStep > 1 ? <RiCheckLine size={13} /> : '1'}</span>
-                <span className="step-caption">Bot Tokeni</span>
-              </div>
-              <div className={`step-connector ${wizardStep >= 2 ? 'filled' : ''}`} />
-              <div className={`wizard-step-item ${wizardStep >= 2 ? 'active' : ''} ${wizardStep > 2 ? 'done' : ''}`}>
-                <span className="step-badge">{wizardStep > 2 ? <RiCheckLine size={13} /> : '2'}</span>
-                <span className="step-caption">Kanal & Admin</span>
-              </div>
-              <div className={`step-connector ${wizardStep >= 3 ? 'filled' : ''}`} />
-              <div className={`wizard-step-item ${wizardStep === 3 ? 'active' : ''}`}>
-                <span className="step-badge">3</span>
-                <span className="step-caption">Faollashtirish</span>
-              </div>
-            </div>
-
-            <div className="modal-scroll-body">
-              {wizardError && (
-                <div className="wizard-alert-error">
-                  <RiAlertLine size={18} />
-                  <span>{wizardError}</span>
-                </div>
-              )}
-
-              {/* STEP 1 */}
-              {wizardStep === 1 && (
-                <div className="wizard-step-panel">
-                  <div className="wizard-callout-info">
-                    <RiInformationLine size={20} className="info-icon" />
-                    <div>
-                      <strong>Bot tokenini qanday olish mumkin?</strong>
-                      <p>
-                        Telegramda rasmiy <strong>@BotFather</strong> botiga o'ting, <code>/newbot</code> yoki mavjud botingiz uchun <code>/token</code> buyrug'ini yuborib, olingan API tokenni bu yerga joylang.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="field-group">
-                    <label className="field-label">
-                      Telegram Bot Token:
-                      <span className="label-subhint">(@BotFather dan olingan HTTP API token)</span>
-                    </label>
-                    <div className="input-with-icon">
-                      <input
-                        type={showBotToken ? 'text' : 'password'}
-                        className="odim-input"
-                        placeholder="8862096129:AAElvj7naYtnhehF66GgFBua_12tngCbd34"
-                        value={botTokenInput}
-                        onChange={(e) => {
-                          setBotTokenInput(e.target.value);
-                          setWizardError(null);
-                        }}
-                      />
-                      <button
-                        type="button"
-                        className="input-eye-btn"
-                        onClick={() => setShowBotToken(!showBotToken)}
-                      >
-                        {showBotToken ? <RiEyeOffLine size={17} /> : <RiEyeLine size={17} />}
-                      </button>
-                    </div>
-                  </div>
-
-                  {verifiedBot && (
-                    <div className="verified-success-box">
-                      <RiCheckboxCircleLine size={22} color="#10B981" />
-                      <div>
-                        <strong>{verifiedBot.firstName} (@{verifiedBot.username})</strong>
-                        <p>ID: {verifiedBot.id} — Telegram API orqali tasdiqlandi</p>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* STEP 2 */}
-              {wizardStep === 2 && (
-                <div className="wizard-step-panel">
-                  <div className="wizard-callout-info">
-                    <RiInformationLine size={20} className="info-icon" />
-                    <div>
-                      <strong>Kanal sozlamalari talabi:</strong>
-                      <p>
-                        Botni kanalingizga <strong>Administrator</strong> qilib qo'shing va unda <strong>"Post Messages" (Xabarlarni joylash)</strong> ruxsati borligiga ishonch hosil qiling.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="field-group">
-                    <label className="field-label">Kanal Username yoki Havolasi:</label>
-                    <input
-                      type="text"
-                      className="odim-input"
-                      placeholder="@odim_official yoki https://t.me/odim_official"
-                      value={channelInput}
-                      onChange={(e) => {
-                        setChannelInput(e.target.value);
-                        setWizardError(null);
-                      }}
-                    />
-                    <span className="field-subtext">Havola yoki @username kiritilganda tizim uni avtomatik aniqlaydi</span>
-                  </div>
-
-                  {verifiedChannel && (
-                    <div className="verified-success-box">
-                      <RiCheckboxCircleLine size={22} color="#10B981" />
-                      <div>
-                        <strong>{verifiedChannel.title} ({verifiedChannel.username || verifiedChannel.id})</strong>
-                        <div className="permissions-chips-row">
-                          <span className="perm-chip active"><RiCheckLine size={12} /> Administrator</span>
-                          <span className="perm-chip active"><RiCheckLine size={12} /> Xabar yuborish ruxsati bor</span>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* STEP 3 */}
-              {wizardStep === 3 && (
-                <div className="wizard-step-panel">
-                  <div className="wizard-recap-box">
-                    <div className="recap-row">
-                      <span className="recap-label">Ulanayotgan Bot:</span>
-                      <strong className="recap-val">{verifiedBot?.firstName} (@{verifiedBot?.username})</strong>
-                    </div>
-                    <div className="recap-row">
-                      <span className="recap-label">Bog'langan Kanal:</span>
-                      <strong className="recap-val">{verifiedChannel?.title} ({verifiedChannel?.username || verifiedChannel?.id})</strong>
-                    </div>
-                    <div className="recap-row">
-                      <span className="recap-label">Webhook Holati:</span>
-                      <span className="recap-live-badge">Avtomatik Faollashadi</span>
-                    </div>
-                  </div>
-
-                  <div className="field-group" style={{ marginTop: '1rem' }}>
-                    <label className="field-label">Yangi lidlar tushadigan Savdo (Kanban) ustuni:</label>
-                    <select
-                      className="odim-select"
-                      value={wizardTargetColumn}
-                      onChange={(e) => setWizardTargetColumn(e.target.value)}
-                    >
-                      <option value="col-1">#1-bosqich (Lid keldi / Yangi murojaatlar)</option>
-                      <option value="col-2">#2-bosqich (Aloqa o'rnatildi / Suhbat)</option>
-                      <option value="col-3">#3-bosqich (Qaror qabul qilish)</option>
-                    </select>
-                  </div>
-
-                  <div className="checkboxes-vertical">
-                    <label className="checkbox-line">
-                      <input
-                        type="checkbox"
-                        checked={wizardAutoLead}
-                        onChange={(e) => setWizardAutoLead(e.target.checked)}
-                      />
-                      <span>Har bir yangi Telegram foydalanuvchisi uchun Savdo (Kanban)da avtomatik kartochka ochish</span>
-                    </label>
-
-                    <label className="checkbox-line">
-                      <input
-                        type="checkbox"
-                        checked={wizardSyncMessages}
-                        onChange={(e) => setWizardSyncMessages(e.target.checked)}
-                      />
-                      <span>Barcha xabarlarni real-vaqtda 'Yagona Inbox' bilan ikki tomonlama sinxronlash</span>
-                    </label>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Modal Bottom Actions */}
-            <div className="modal-footer-bar">
-              <div>
-                {wizardStep > 1 && (
-                  <button
-                    type="button"
-                    className="odim-btn odim-btn-secondary"
-                    onClick={() => setWizardStep((prev) => (prev - 1) as any)}
-                  >
-                    Orqaga
-                  </button>
-                )}
-              </div>
-
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <button
-                  type="button"
-                  className="odim-btn odim-btn-secondary"
-                  onClick={() => setTelegramWizardOpen(false)}
-                >
-                  Bekor qilish
-                </button>
-
-                {wizardStep === 1 && (
-                  <button
-                    type="button"
-                    className="odim-btn odim-btn-primary"
-                    disabled={botValidationLoading}
-                    onClick={handleValidateBotStep}
-                  >
-                    {botValidationLoading ? (
-                      <>
-                        <RiRefreshLine size={16} className="integ-spin" />
-                        <span>Tekshirilmoqda...</span>
-                      </>
-                    ) : (
-                      <>
-                        <span>Tekshirish & Davom etish</span>
-                        <RiArrowRightLine size={16} />
-                      </>
-                    )}
-                  </button>
-                )}
-
-                {wizardStep === 2 && (
-                  <button
-                    type="button"
-                    className="odim-btn odim-btn-primary"
-                    disabled={channelVerifyingLoading}
-                    onClick={handleVerifyChannelStep}
-                  >
-                    {channelVerifyingLoading ? (
-                      <>
-                        <RiRefreshLine size={16} className="integ-spin" />
-                        <span>Huquqlar tekshirilmoqda...</span>
-                      </>
-                    ) : (
-                      <>
-                        <span>Huquqlarni tekshirish</span>
-                        <RiArrowRightLine size={16} />
-                      </>
-                    )}
-                  </button>
-                )}
-
-                {wizardStep === 3 && (
-                  <button
-                    type="button"
-                    className="odim-btn odim-btn-primary telegram-glow"
-                    disabled={wizardSubmitting}
-                    onClick={handleFinishTelegramConnection}
-                  >
-                    {wizardSubmitting ? (
-                      <>
-                        <RiRefreshLine size={16} className="integ-spin" />
-                        <span>Ulanmoqda...</span>
-                      </>
-                    ) : (
-                      <>
-                        <RiCheckDoubleLine size={18} />
-                        <span>Integratsiyani Faollashtirish</span>
-                      </>
-                    )}
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
+        <TelegramWizardModal
+          onSuccess={(channelTitle, botUsername) => {
+            setTelegramWizardOpen(false);
+            showToast(`Telegram (${botUsername}) muvaffaqiyatli ulandi!`, 'success');
+            loadData();
+          }}
+          onClose={() => setTelegramWizardOpen(false)}
+        />
       )}
 
       {/* ========================================================================= */}
-      {/* 6. INSTAGRAM DIAGNOSTIC & SETUP GUIDE MODAL                              */}
+      {/* 5.1 WHATSAPP WIZARD MODAL (QR WEB & CLOUD API)                            */}
+      {/* ========================================================================= */}
+      {whatsAppWizardOpen && (
+        <WhatsAppWizardModal
+          initialConfig={integrations.find(i => i.id === 'whatsapp')?.config}
+          onSuccess={(phone, method) => {
+            setWhatsAppWizardOpen(false);
+            showToast(`WhatsApp (${phone}) ${method} orqali muvaffaqiyatli ulandi!`, 'success');
+            loadData();
+          }}
+          onClose={() => setWhatsAppWizardOpen(false)}
+        />
+      )}
+
+      {/* ========================================================================= */}
+      {/* 6. UNIVERSAL MULTI-CHANNEL SETUP GUIDE MODAL                              */}
       {/* ========================================================================= */}
       {setupGuideOpen && (
-        <div className="odim-modal-backdrop" onClick={() => setSetupGuideOpen(false)}>
-          <div className="odim-modal-window guide-window" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <div className="modal-brand-lead instagram">
-                <RiInstagramLine size={24} />
-              </div>
-              <div className="modal-title-text">
-                <h3>Instagram Professional Sozlash Qo'llanmasi</h3>
-                <p>Meta Graph API v21.0 talablariga mos hisob tayyorlash</p>
-              </div>
-              <button
-                type="button"
-                className="modal-close-trigger"
-                onClick={() => setSetupGuideOpen(false)}
-              >
-                <RiCloseLine size={20} />
-              </button>
-            </div>
-
-            <div className="modal-scroll-body">
-              <div className="guide-cards-stack">
-                <div className="guide-card-item">
-                  <div className="guide-card-icon-badge">1</div>
-                  <div className="guide-card-content">
-                    <h4>Professional (Business / Creator) Hisobga O'tish</h4>
-                    <p>
-                      Instagram mobil ilovasida: <strong>Profil ➔ Sozlamalar va Maxfiylik ➔ Hisob turi ➔ "Professional hisobga o'tish"</strong> bandini tanlang.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="guide-card-item">
-                  <div className="guide-card-icon-badge">2</div>
-                  <div className="guide-card-content">
-                    <h4>Facebook Sahifangiz bilan Bog'lash</h4>
-                    <p>
-                      Instagram profilingizni rasmiy Facebook Sahifangizga ulang: <strong>Sahifa sozlamalari ➔ Bog'langan hisoblar ➔ Instagram</strong> bo'limidan hisobingizni tasdiqlang.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="guide-card-item">
-                  <div className="guide-card-icon-badge">3</div>
-                  <div className="guide-card-content">
-                    <h4>Direct Xabarlarga Kirish Ruxsatini Yoqish</h4>
-                    <p>
-                      Instagram mobil ilovasida: <strong>Sozlamalar ➔ Xabarlar va hikoya javoblari ➔ Xabarlarga kirish (Allow Access to Messages)</strong> tugmasini yoqing.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="modal-footer-bar">
-              <button
-                type="button"
-                className="odim-btn odim-btn-secondary"
-                onClick={() => setSetupGuideOpen(false)}
-              >
-                Yopish
-              </button>
-              <button
-                type="button"
-                className="odim-btn odim-btn-primary instagram-cta"
-                onClick={() => {
-                  setSetupGuideOpen(false);
-                  handleLaunchMetaOAuth('instagram');
-                }}
-              >
-                <RiInstagramLine size={18} />
-                <span>Meta OAuth & Tanlash</span>
-              </button>
-            </div>
-          </div>
-        </div>
+        <SetupGuideModal
+          initialChannel={guideChannel}
+          onClose={() => setSetupGuideOpen(false)}
+          onOpenConnect={(channel) => {
+            if (channel === 'telegram') openTelegramWizard();
+            else if (channel === 'whatsapp') setWhatsAppWizardOpen(true);
+            else if (channel === 'instagram') handleLaunchMetaOAuth('instagram');
+            else if (channel === 'facebook') handleLaunchMetaOAuth('facebook');
+          }}
+        />
       )}
 
       {/* ========================================================================= */}
@@ -1898,6 +1924,7 @@ export default function IntegrationsView() {
       {metaSelectorOpen && metaSessionId && (
         <MetaAccountSelectorModal
           sessionId={metaSessionId}
+          targetPlatform={metaTargetPlatform}
           onSuccess={handleMetaAccountSuccess}
           onClose={() => { setMetaSelectorOpen(false); setMetaSessionId(null); }}
         />

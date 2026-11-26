@@ -7,6 +7,7 @@ import {
   RiTelegramFill,
   RiInstagramFill,
   RiFacebookFill,
+  RiWhatsappFill,
   RiShoppingBag3Line,
   RiUserSharedLine,
   RiCloseLine,
@@ -172,7 +173,18 @@ function AudioVisualizer({ stream, color, isMuted }: VisualizerProps) {
 }
 
 // ---------------- CONTACT AVATAR ILLUSTRATION ----------------
-function ContactAvatar({ type, name, size = 48 }: { type?: string; name: string; size?: number }) {
+function ContactAvatar({ type, name, size = 48, avatarUrl }: { type?: string; name: string; size?: number; avatarUrl?: string | null }) {
+  const [imgError, setImgError] = useState(false);
+  if (avatarUrl && !imgError) {
+    return (
+      <img
+        src={avatarUrl}
+        alt={name}
+        onError={() => setImgError(true)}
+        style={{ width: size, height: size, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
+      />
+    );
+  }
   let resolvedType = type;
   if (!resolvedType || resolvedType === 'default') {
     const types = ['alisher', 'gulom', 'nigora', 'arlene', 'jacob'];
@@ -263,6 +275,8 @@ interface ChatContact {
   isMissedCall?: boolean;
   isAudio?: boolean;
   avatarType?: 'alisher' | 'gulom' | 'nigora' | 'arlene' | 'jacob' | 'default';
+  avatarUrl?: string | null;
+  username?: string;
 }
 
 const DEFAULT_OMNICHANNEL_CONTACTS: ChatContact[] = [];
@@ -270,7 +284,7 @@ const DEFAULT_OMNICHANNEL_CONTACTS: ChatContact[] = [];
 export default function ChatInbox() {
   const [contacts, setContacts] = useState<ChatContact[]>([]);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
-  const [channelFilter, setChannelFilter] = useState<'all' | 'telegram' | 'instagram' | 'facebook'>('all');
+  const [channelFilter, setChannelFilter] = useState<'all' | 'telegram' | 'whatsapp' | 'instagram' | 'facebook'>('all');
   const [showCustomerCard, setShowCustomerCard] = useState(true);
   const [dealModalOpen, setDealModalOpen] = useState(false);
   const [transferModalOpen, setTransferModalOpen] = useState(false);
@@ -294,6 +308,14 @@ export default function ChatInbox() {
   const [savedStickers, setSavedStickers] = useState<string[]>([]);
   const [isGifPanelOpen, setIsGifPanelOpen] = useState(false);
   const [gifPanelTab, setGifPanelTab] = useState<'gifs' | 'stickers'>('gifs');
+  const [isEmojiPanelOpen, setIsEmojiPanelOpen] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const fileAttachRef = useRef<HTMLInputElement>(null);
+  const imageAttachRef = useRef<HTMLInputElement>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const recordingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [contextMenu, setContextMenu] = useState<{
     x: number;
     y: number;
@@ -361,6 +383,9 @@ export default function ChatInbox() {
             if (c.chatId === msg.chatId.toString()) {
               return {
                 ...c,
+                name: msg.name || c.name,
+                username: msg.username || c.username,
+                avatarUrl: msg.avatarUrl || c.avatarUrl,
                 lastMessage: msg.text,
                 time: msg.time,
                 unreadCount: activeChatId === c.chatId ? 0 : c.unreadCount + 1,
@@ -373,6 +398,8 @@ export default function ChatInbox() {
           const newContact: ChatContact = { 
             chatId: msg.chatId.toString(),
             name: msg.name,
+            username: msg.username,
+            avatarUrl: msg.avatarUrl,
             lastMessage: msg.text,
             time: msg.time,
             source: msg.source,
@@ -472,6 +499,96 @@ export default function ChatInbox() {
     setContacts(prev => prev.map(c => c.chatId === activeChatId ? { ...c, lastMessage: replyText, time: newMsg.time, messages: [...c.messages, newMsg] } : c));
     if (socket) socket.emit('SEND_REPLY', { chatId: activeChat.chatId, text: replyText });
     setReplyText('');
+    setIsEmojiPanelOpen(false);
+  };
+
+  const handleFileSelected = (e: React.ChangeEvent<HTMLInputElement>, forceType?: 'photo' | 'file') => {
+    const file = e.target.files?.[0];
+    if (!file || !activeChat) return;
+    const mediaType: 'photo' | 'file' = forceType || (file.type.startsWith('image/') ? 'photo' : 'file');
+
+    const sendBase64Media = (base64Data: string, finalName: string) => {
+      const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const label = mediaType === 'photo' ? '[Rasm]' : `📎 ${finalName}`;
+      const newMsg: Message = { id: Date.now(), text: label, time, isMe: true, type: mediaType, mediaUrl: base64Data };
+      setContacts(prev => prev.map(c => c.chatId === activeChatId ? { ...c, lastMessage: label, time, messages: [...c.messages, newMsg] } : c));
+      if (socket) {
+        socket.emit('SEND_MEDIA', { chatId: activeChat.chatId, base64: base64Data, filename: finalName, mediaType });
+      }
+    };
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const base64 = reader.result as string;
+      const isSupportedMetaImage = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif'].includes(file.type.toLowerCase());
+      if (mediaType === 'photo' && !isSupportedMetaImage) {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          canvas.width = img.width;
+          canvas.height = img.height;
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.drawImage(img, 0, 0);
+            const pngBase64 = canvas.toDataURL('image/png');
+            const pngName = file.name.replace(/\.[^.]+$/, '') + '.png';
+            sendBase64Media(pngBase64, pngName);
+          } else {
+            sendBase64Media(base64, file.name);
+          }
+        };
+        img.onerror = () => sendBase64Media(base64, file.name);
+        img.src = base64;
+      } else {
+        sendBase64Media(base64, file.name);
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const toggleVoiceRecording = async () => {
+    if (!activeChat) return;
+    if (isRecording) {
+      mediaRecorderRef.current?.stop();
+      if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
+      setIsRecording(false);
+      setRecordingSeconds(0);
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      audioChunksRef.current = [];
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) audioChunksRef.current.push(ev.data);
+      };
+      recorder.onstop = () => {
+        stream.getTracks().forEach(t => t.stop());
+        const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+        const reader = new FileReader();
+        reader.onload = () => {
+          const base64 = reader.result as string;
+          const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          const newMsg: Message = { id: Date.now(), text: '🎤 Ovozli xabar', time, isMe: true, type: 'voice', mediaUrl: base64 };
+          setContacts(prev => prev.map(c => c.chatId === activeChatId ? { ...c, lastMessage: '🎤 Ovozli xabar', time, messages: [...c.messages, newMsg] } : c));
+          if (socket) {
+            socket.emit('SEND_MEDIA', { chatId: activeChat.chatId, base64, filename: `voice_${Date.now()}.webm`, mediaType: 'voice' });
+          }
+        };
+        reader.readAsDataURL(blob);
+      };
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setIsRecording(true);
+      setRecordingSeconds(0);
+      recordingTimerRef.current = setInterval(() => {
+        setRecordingSeconds(s => s + 1);
+      }, 1000);
+    } catch {
+      alert("Mikrofonga ruxsat berilmadi yoki qurilmada mikrofon topilmadi.");
+    }
   };
 
   const handleSendTestInstagramMessage = async () => {
@@ -638,6 +755,15 @@ export default function ChatInbox() {
             <span className="channel-pill-count">{contacts.filter(c => c.source === 'telegram').length}</span>
           </button>
           <button
+            className={`top-channel-pill wa ${channelFilter === 'whatsapp' ? 'active' : ''}`}
+            onClick={() => setChannelFilter('whatsapp')}
+            title="WhatsApp suhbatlar"
+          >
+            <RiWhatsappFill size={18} />
+            <span>WhatsApp</span>
+            <span className="channel-pill-count">{contacts.filter(c => c.source === 'whatsapp').length}</span>
+          </button>
+          <button
             className={`top-channel-pill ig ${channelFilter === 'instagram' ? 'active' : ''}`}
             onClick={() => setChannelFilter('instagram')}
             title="Instagram Direct"
@@ -723,10 +849,11 @@ export default function ChatInbox() {
                   onClick={() => selectChat(c.chatId)}
                 >
                   <div className="contact-card-avatar-wrap">
-                    <ContactAvatar type={c.avatarType} name={c.name} size={46} />
+                    <ContactAvatar type={c.avatarType} name={c.name} size={46} avatarUrl={c.avatarUrl} />
                     <div className={`channel-mini-badge ${c.source || 'telegram'}`}>
                       {c.source === 'instagram' && <RiInstagramFill size={10} />}
                       {c.source === 'facebook' && <RiFacebookFill size={10} />}
+                      {c.source === 'whatsapp' && <RiWhatsappFill size={10} />}
                       {(!c.source || c.source === 'telegram') && <RiTelegramFill size={10} />}
                     </div>
                   </div>
@@ -765,7 +892,7 @@ export default function ChatInbox() {
               <div className="chat-window-header">
                 <div className="cw-header-left">
                   <div className="cw-avatar-wrap">
-                    <ContactAvatar type={activeChat.avatarType} name={activeChat.name} size={44} />
+                    <ContactAvatar type={activeChat.avatarType} name={activeChat.name} size={44} avatarUrl={activeChat.avatarUrl} />
                     <div className={`cw-online-indicator ${activeChat.isOnline ? 'online' : ''}`}></div>
                   </div>
                   <div className="cw-header-info">
@@ -940,6 +1067,58 @@ export default function ChatInbox() {
                               </button>
                             )}
                           </div>
+                        ) : msg.type === 'voice' && msg.mediaUrl ? (
+                          <div className="chat-media-wrapper" style={{ padding: '4px 0' }}>
+                            <audio controls src={msg.mediaUrl} style={{ maxWidth: '240px', height: '36px' }} />
+                          </div>
+                        ) : (msg.type === 'video' || msg.type === 'reel') && msg.mediaUrl ? (
+                          msg.mediaUrl.includes('instagram.com/reel/') || msg.mediaUrl.includes('instagram.com/p/') || msg.mediaUrl.includes('instagram.com/tv/') ? (
+                            <div className="chat-media-wrapper" style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxWidth: '320px', overflow: 'hidden' }}>
+                              <iframe
+                                src={`${msg.mediaUrl.split('?')[0].replace(/\/$/, '')}/embed/`}
+                                style={{ width: '300px', height: '600px', border: 'none', borderRadius: '12px', background: '#ffffff', overflow: 'hidden', display: 'block' }}
+                                scrolling="no"
+                                allowFullScreen
+                                title="Instagram Reel"
+                              />
+                              <a
+                                href={msg.mediaUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  gap: '6px',
+                                  padding: '6px 12px',
+                                  borderRadius: '8px',
+                                  background: 'linear-gradient(45deg, #f09433, #e6683c, #dc2743, #cc2366, #bc1888)',
+                                  color: '#ffffff',
+                                  fontSize: '12px',
+                                  fontWeight: 600,
+                                  textDecoration: 'none'
+                                }}
+                              >
+                                <RiInstagramFill size={14} />
+                                <span>Instagramda ochish ↗</span>
+                              </a>
+                            </div>
+                          ) : (
+                            <div className="chat-media-wrapper">
+                              <video controls src={msg.mediaUrl} style={{ maxWidth: '260px', maxHeight: '280px', borderRadius: '10px' }} />
+                            </div>
+                          )
+                        ) : msg.type === 'file' && msg.mediaUrl ? (
+                          <div className="chat-media-wrapper">
+                            <a
+                              href={msg.mediaUrl}
+                              download={(msg as any).filename || 'fayl'}
+                              style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', color: 'inherit', textDecoration: 'underline', fontWeight: 500 }}
+                            >
+                              <RiAttachment2 size={16} />
+                              <span>{(msg as any).filename || msg.text}</span>
+                            </a>
+                          </div>
                         ) : (
                           <p className="bubble-text">{msg.text}</p>
                         )}
@@ -1047,25 +1226,96 @@ export default function ChatInbox() {
                   </div>
                 )}
 
+                {/* Emoji Picker Popover */}
+                {isEmojiPanelOpen && (
+                  <div
+                    style={{
+                      position: 'relative',
+                      background: '#ffffff',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: '14px',
+                      padding: '10px 12px',
+                      marginBottom: '8px',
+                      boxShadow: '0 10px 25px rgba(15, 23, 42, 0.1)',
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      gap: '6px',
+                      maxWidth: '340px'
+                    }}
+                  >
+                    {['😊', '👍', '❤️', '🔥', '🎉', '🙏', '😍', '😂', '🤝', '✅', '👋', '👀', '🚗', '💰', '📞', '⭐', '⚡', '👌', '💯', '🚀'].map(emoji => (
+                      <button
+                        key={emoji}
+                        type="button"
+                        onClick={() => setReplyText(prev => prev + emoji)}
+                        style={{
+                          background: 'transparent',
+                          border: 'none',
+                          fontSize: '20px',
+                          cursor: 'pointer',
+                          padding: '4px 6px',
+                          borderRadius: '8px',
+                          lineHeight: 1
+                        }}
+                      >
+                        {emoji}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* Hidden File & Image Inputs */}
+                <input
+                  type="file"
+                  ref={fileAttachRef}
+                  style={{ display: 'none' }}
+                  onChange={(e) => handleFileSelected(e)}
+                />
+                <input
+                  type="file"
+                  accept="image/*"
+                  ref={imageAttachRef}
+                  style={{ display: 'none' }}
+                  onChange={(e) => handleFileSelected(e, 'photo')}
+                />
+
                 {/* Modern Composer Card */}
                 <div className="chat-composer-card">
                   <div className="composer-input-row">
                     <input 
                       type="text" 
                       className="composer-text-input"
-                      placeholder="Type a message..." 
+                      placeholder={isRecording ? `Ovoz yozilmoqda... 00:${String(recordingSeconds).padStart(2, '0')} (To'xtatish uchun mikrofonni bosing)` : "Xabar yozing..."} 
                       value={replyText} 
                       onChange={e => setReplyText(e.target.value)} 
-                      onKeyPress={e => e.key === 'Enter' && handleSend()} 
+                      onKeyDown={e => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                          e.preventDefault();
+                          handleSend();
+                        }
+                      }}
                       onPaste={handlePaste} 
                     />
                   </div>
                   <div className="composer-toolbar-row">
                     <div className="composer-left-tools">
-                      <button type="button" className="composer-circle-tool" title="Fayl biriktirish" onClick={() => alert("Fayl biriktirish")}>
+                      <button
+                        type="button"
+                        className="composer-circle-tool"
+                        title="Fayl biriktirish"
+                        onClick={() => fileAttachRef.current?.click()}
+                      >
                         <RiAttachment2 size={18} />
                       </button>
-                      <button type="button" className="composer-circle-tool" title="Emotsiya qo'shish" onClick={() => setReplyText(prev => prev + ' 😊')}>
+                      <button
+                        type="button"
+                        className={`composer-circle-tool ${isEmojiPanelOpen ? 'active' : ''}`}
+                        title="Emotsiyalar"
+                        onClick={() => {
+                          setIsEmojiPanelOpen(!isEmojiPanelOpen);
+                          if (!isEmojiPanelOpen) setIsGifPanelOpen(false);
+                        }}
+                      >
                         <RiEmotionLine size={18} />
                       </button>
                     </div>
@@ -1075,14 +1325,28 @@ export default function ChatInbox() {
                         type="button" 
                         className={`composer-circle-tool ${isGifPanelOpen ? 'active' : ''}`} 
                         title="GIF va stikerlar" 
-                        onClick={() => setIsGifPanelOpen(!isGifPanelOpen)}
+                        onClick={() => {
+                          setIsGifPanelOpen(!isGifPanelOpen);
+                          if (!isGifPanelOpen) setIsEmojiPanelOpen(false);
+                        }}
                       >
                         <span style={{ fontSize: '11px', fontWeight: 700 }}>GIF</span>
                       </button>
-                      <button type="button" className="composer-circle-tool" title="Rasm yuborish" onClick={() => alert("Rasm tanlang")}>
+                      <button
+                        type="button"
+                        className="composer-circle-tool"
+                        title="Rasm yuborish"
+                        onClick={() => imageAttachRef.current?.click()}
+                      >
                         <RiImageLine size={18} />
                       </button>
-                      <button type="button" className="composer-circle-tool" title="Ovozli xabar" onClick={() => alert("Ovoz yozish")}>
+                      <button
+                        type="button"
+                        className={`composer-circle-tool ${isRecording ? 'active' : ''}`}
+                        style={isRecording ? { background: '#ef4444', color: '#ffffff', borderColor: '#dc2626' } : undefined}
+                        title={isRecording ? "Yozishni to'xtatish va yuborish" : "Ovozli xabar yozish"}
+                        onClick={toggleVoiceRecording}
+                      >
                         <RiMicLine size={18} />
                       </button>
                       <button type="button" className="composer-send-pill-btn" onClick={handleSend} title="Yuborish">
@@ -1139,6 +1403,7 @@ export default function ChatInbox() {
             <div className={`profile-channel-tag ${activeChat.source || 'telegram'}`}>
               {activeChat.source === 'instagram' && <><RiInstagramFill /> Instagram Direct</>}
               {activeChat.source === 'facebook' && <><RiFacebookFill /> Facebook Messenger</>}
+              {activeChat.source === 'whatsapp' && <><RiWhatsappFill /> WhatsApp</>}
               {(!activeChat.source || activeChat.source === 'telegram') && <><RiTelegramFill /> Telegram</>}
             </div>
           </div>

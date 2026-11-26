@@ -7,7 +7,8 @@ import {
   RiAlertLine,
   RiLoader4Line,
   RiCloseLine,
-  RiShieldCheckLine
+  RiShieldCheckLine,
+  RiInformationLine
 } from 'react-icons/ri';
 import './IntegrationsModals.css';
 
@@ -27,17 +28,28 @@ export interface DiscoveredPage {
 
 interface Props {
   sessionId: string;
+  targetPlatform?: 'facebook' | 'instagram' | 'all';
   onSuccess: (connectedPage: string, connectedIg?: string) => void;
   onClose: () => void;
 }
 
-export default function MetaAccountSelectorModal({ sessionId, onSuccess, onClose }: Props) {
+export default function MetaAccountSelectorModal({
+  sessionId,
+  targetPlatform = 'all',
+  onSuccess,
+  onClose
+}: Props) {
+  const isFbOnly = targetPlatform === 'facebook';
+  const isIgOnly = targetPlatform === 'instagram';
+
   const [pages, setPages] = useState<DiscoveredPage[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [selectedPageId, setSelectedPageId] = useState<string>('');
-  const [connectFacebook, setConnectFacebook] = useState(true);
-  const [connectInstagram, setConnectInstagram] = useState(true);
+  
+  // Strictly isolate default connection states based on the initiated platform
+  const [connectFacebook, setConnectFacebook] = useState<boolean>(!isIgOnly);
+  const [connectInstagram, setConnectInstagram] = useState<boolean>(!isFbOnly);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -49,7 +61,13 @@ export default function MetaAccountSelectorModal({ sessionId, onSuccess, onClose
         if (res.success && res.pages) {
           setPages(res.pages);
           if (res.pages.length > 0) {
-            setSelectedPageId(res.pages[0].pageId);
+            // For Instagram-only flow, prefer selecting a page that has an Instagram account linked
+            if (isIgOnly) {
+              const pageWithIg = res.pages.find((p: DiscoveredPage) => p.hasInstagram && p.instagram?.id);
+              setSelectedPageId(pageWithIg ? pageWithIg.pageId : res.pages[0].pageId);
+            } else {
+              setSelectedPageId(res.pages[0].pageId);
+            }
           }
         } else {
           setError(res.error || 'Meta sahifalarini yuklab bo\'lmadi');
@@ -61,26 +79,49 @@ export default function MetaAccountSelectorModal({ sessionId, onSuccess, onClose
       }
     }
     loadDiscovered();
-  }, [sessionId]);
+  }, [sessionId, isIgOnly]);
 
   const handleConfirm = async () => {
     if (!selectedPageId) {
-      setError('Iltimos, ulamoqchi bo\'lgan Facebook sahifangizni tanlang');
+      setError('Iltimos, kerakli Facebook sahifasini tanlang');
       return;
     }
 
     const selectedPage = pages.find(p => p.pageId === selectedPageId);
     const selectedIgId = selectedPage?.instagram?.id;
 
+    if (isFbOnly && !connectFacebook) {
+      setError('Iltimos, Facebook sahifani ulash belgisini yoqing');
+      return;
+    }
+
+    if (isIgOnly) {
+      if (!selectedIgId) {
+        setError('Tanlangan Facebook sahifasiga Instagram biznes hisobi bog\'lanmagan. Iltimos, Instagram bog\'langan sahifani tanlang.');
+        return;
+      }
+      if (!connectInstagram) {
+        setError('Iltimos, Instagram hisobini ulash belgisini yoqing');
+        return;
+      }
+    }
+
+    if (!connectFacebook && !connectInstagram) {
+      setError('Iltimos, kamida bitta platformani tanlang');
+      return;
+    }
+
     try {
       setSubmitting(true);
       setError(null);
+      
+      // Send strictly isolated payload
       const res = await api.selectMetaAccount({
         sessionId,
         selectedPageId,
-        connectFacebook,
-        connectInstagram: connectInstagram && !!selectedIgId,
-        selectedInstagramId: selectedIgId
+        connectFacebook: isIgOnly ? false : connectFacebook,
+        connectInstagram: isFbOnly ? false : (connectInstagram && !!selectedIgId),
+        selectedInstagramId: isFbOnly ? undefined : selectedIgId
       });
 
       if (res.success) {
@@ -100,16 +141,36 @@ export default function MetaAccountSelectorModal({ sessionId, onSuccess, onClose
       <div className="odim-selector-modal" onClick={e => e.stopPropagation()}>
         <div className="selector-modal-header">
           <div className="selector-brand-badges">
-            <span className="badge-fb"><RiFacebookCircleFill size={22} /> Facebook</span>
-            <span className="badge-sep">+</span>
-            <span className="badge-ig"><RiInstagramFill size={22} /> Instagram</span>
+            {isFbOnly ? (
+              <span className="badge-fb"><RiFacebookCircleFill size={22} /> Faqat Facebook Sahifa</span>
+            ) : isIgOnly ? (
+              <span className="badge-ig"><RiInstagramFill size={22} /> Faqat Instagram Direct</span>
+            ) : (
+              <>
+                <span className="badge-fb"><RiFacebookCircleFill size={22} /> Facebook</span>
+                <span className="badge-sep">+</span>
+                <span className="badge-ig"><RiInstagramFill size={22} /> Instagram</span>
+              </>
+            )}
           </div>
           <button className="modal-close-x" onClick={onClose}><RiCloseLine size={20} /></button>
         </div>
 
         <div className="selector-modal-title">
-          <h3>Meta Sahifasi va Instagram Akkauntini Tanlang</h3>
-          <p>Profilingizga tegishli sahifalardan qaysi birini Odim CRM tizimiga ulamoqchisiz?</p>
+          <h3>
+            {isFbOnly
+              ? "Facebook Biznes Sahifasini Tanlang"
+              : isIgOnly
+              ? "Instagram Biznes Profilini Tanlang"
+              : "Meta Sahifasi va Instagram Akkauntini Tanlang"}
+          </h3>
+          <p>
+            {isFbOnly
+              ? "Odim CRM tizimiga faqat Facebook Messenger va sahifani ulash uchun sahifani belgilang"
+              : isIgOnly
+              ? "Odim CRM tizimiga faqat Instagram Direct va izohlarni ulash uchun bog'langan profilni tanlang"
+              : "Profilingizga tegishli sahifalardan qaysi birini Odim CRM tizimiga ulamoqchisiz?"}
+          </p>
         </div>
 
         {error && (
@@ -142,10 +203,12 @@ export default function MetaAccountSelectorModal({ sessionId, onSuccess, onClose
             ) : (
               pages.map(page => {
                 const isSelected = selectedPageId === page.pageId;
+                const hasIg = Boolean(page.instagram && page.instagram.id);
+
                 return (
                   <label
                     key={page.pageId}
-                    className={`page-select-card ${isSelected ? 'is-selected' : ''}`}
+                    className={`page-select-card ${isSelected ? 'is-selected' : ''} ${isIgOnly && !hasIg ? 'has-no-ig' : ''}`}
                   >
                     <input
                       type="radio"
@@ -166,14 +229,14 @@ export default function MetaAccountSelectorModal({ sessionId, onSuccess, onClose
                         <span className="page-cat-tag">{page.category}</span>
                       </div>
 
-                      {page.instagram ? (
+                      {hasIg ? (
                         <div className="linked-ig-pill">
                           <RiInstagramFill size={15} color="#E1306C" />
-                          <span>Bog'langan: <strong>@{page.instagram.username}</strong></span>
+                          <span>Instagram: <strong>@{page.instagram?.username}</strong></span>
                         </div>
                       ) : (
                         <div className="unlinked-ig-pill">
-                          <span>⚠️ Instagram bog'lanmagan (Faqat Facebook ulanadi)</span>
+                          <span>{isIgOnly ? '⚠️ Instagram hisob bog\'lanmagan' : 'Faqat Facebook Sahifa'}</span>
                         </div>
                       )}
                     </div>
@@ -184,32 +247,74 @@ export default function MetaAccountSelectorModal({ sessionId, onSuccess, onClose
           </div>
         )}
 
-        {/* Feature Switches */}
-        <div className="selector-toggles-box">
-          <label className="selector-toggle-item">
-            <input
-              type="checkbox"
-              checked={connectFacebook}
-              onChange={e => setConnectFacebook(e.target.checked)}
-            />
-            <div>
-              <strong>Facebook Messenger & Postlarni qabul qilish</strong>
-              <small>Mijozlarning Facebook Messenger yozishmalari to'g'ridan-to'g'ri Inboxga tushadi</small>
+        {/* Feature Switches & Separation Notice */}
+        {isFbOnly ? (
+          <div className="selector-toggles-box">
+            <label className="selector-toggle-item">
+              <input
+                type="checkbox"
+                checked={connectFacebook}
+                onChange={e => setConnectFacebook(e.target.checked)}
+              />
+              <div>
+                <strong>Facebook Messenger & Postlarni qabul qilish</strong>
+                <small>Mijozlarning Facebook Messenger yozishmalari to'g'ridan-to'g'ri Inboxga tushadi</small>
+              </div>
+            </label>
+            <div className="platform-separation-notice">
+              <RiInformationLine size={16} />
+              <span>
+                <strong>Instagram avtomatik qo'shilmaydi:</strong> Ushbu amal bilan faqat Facebook sahifasi ulanadi. Instagram hisobingizni xohlasangiz Instagram kartochkasidan alohida ulashingiz mumkin.
+              </span>
             </div>
-          </label>
+          </div>
+        ) : isIgOnly ? (
+          <div className="selector-toggles-box">
+            <label className="selector-toggle-item">
+              <input
+                type="checkbox"
+                checked={connectInstagram}
+                onChange={e => setConnectInstagram(e.target.checked)}
+              />
+              <div>
+                <strong>Instagram Direct & Izohlarni yoqish</strong>
+                <small>Instagram DM va post ostidagi sharhlar avtomatik Inboxga keladi</small>
+              </div>
+            </label>
+            <div className="platform-separation-notice">
+              <RiInformationLine size={16} />
+              <span>
+                <strong>Facebook avtomatik qo'shilmaydi:</strong> Ushbu amal bilan faqat Instagram hisobi ulanadi. Facebook sahifangizni xohlasangiz Facebook kartochkasidan alohida ulashingiz mumkin.
+              </span>
+            </div>
+          </div>
+        ) : (
+          <div className="selector-toggles-box">
+            <label className="selector-toggle-item">
+              <input
+                type="checkbox"
+                checked={connectFacebook}
+                onChange={e => setConnectFacebook(e.target.checked)}
+              />
+              <div>
+                <strong>Facebook Messenger & Postlarni qabul qilish</strong>
+                <small>Mijozlarning Facebook Messenger yozishmalari to'g'ridan-to'g'ri Inboxga tushadi</small>
+              </div>
+            </label>
 
-          <label className="selector-toggle-item">
-            <input
-              type="checkbox"
-              checked={connectInstagram}
-              onChange={e => setConnectInstagram(e.target.checked)}
-            />
-            <div>
-              <strong>Instagram Direct & Izohlarni yoqish</strong>
-              <small>Instagram DM va post ostidagi barcha sharhlar avto-lidga aylanadi</small>
-            </div>
-          </label>
-        </div>
+            <label className="selector-toggle-item">
+              <input
+                type="checkbox"
+                checked={connectInstagram}
+                onChange={e => setConnectInstagram(e.target.checked)}
+              />
+              <div>
+                <strong>Instagram Direct & Izohlarni yoqish</strong>
+                <small>Instagram DM va post ostidagi barcha sharhlar avto-lidga aylanadi</small>
+              </div>
+            </label>
+          </div>
+        )}
 
         <div className="selector-security-note">
           <RiShieldCheckLine size={16} color="#10B981" />
@@ -234,7 +339,13 @@ export default function MetaAccountSelectorModal({ sessionId, onSuccess, onClose
             ) : (
               <>
                 <RiCheckDoubleLine size={17} />
-                <span>Ulashni Tasdiqlash</span>
+                <span>
+                  {isFbOnly
+                    ? "Faqat Facebookni Ulash"
+                    : isIgOnly
+                    ? "Faqat Instagramni Ulash"
+                    : "Ulashni Tasdiqlash"}
+                </span>
               </>
             )}
           </button>

@@ -304,6 +304,7 @@ def init_db():
     cursor.execute('''
     CREATE TABLE IF NOT EXISTS integrations (
         id TEXT PRIMARY KEY,
+        organization_id TEXT NOT NULL DEFAULT 'org-1',
         provider TEXT NOT NULL,
         name TEXT NOT NULL,
         is_active INTEGER DEFAULT 0,
@@ -313,6 +314,11 @@ def init_db():
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )
     ''')
+    try:
+        cursor.execute("ALTER TABLE integrations ADD COLUMN organization_id TEXT NOT NULL DEFAULT 'org-1'")
+    except Exception:
+        pass
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_integrations_org ON integrations (organization_id, id)")
 
     # 14. Temporary Meta Discovery Sessions (Powers Account Selection Modal)
     cursor.execute('''

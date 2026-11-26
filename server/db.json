@@ -1,15 +1,5 @@
 {
-  "contacts": {
-    "instagram_sim_1791460701941": {
-      "chatId": "instagram_sim_1791460701941",
-      "name": "Jasur Karimov (Instagram)",
-      "lastMessage": "",
-      "time": "04:58 PM",
-      "source": "instagram",
-      "unreadCount": 0,
-      "messages": []
-    }
-  },
+  "contacts": {},
   "savedGifs": [
     "https://media.giphy.com/media/l0Exd3XQ1FpG8g7lK/giphy.gif",
     "https://media.giphy.com/media/3o7abKhOpu0NXS3HWM/giphy.gif",
